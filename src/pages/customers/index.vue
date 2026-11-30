@@ -1,198 +1,220 @@
 <template>
   <page-meta :page-style="createVisible || regionPickerVisible || activeDropdown ? 'overflow: hidden;' : ''" />
   <view class="customers-page">
-    <view class="tools">
-      <view class="search-box">
-        <view class="search-icon" />
-        <input
-          v-model="keyword"
-          class="search-input"
-          placeholder="搜索客户名称 / 手机号"
-          confirm-type="search"
-          @confirm="reload"
-        />
-        <text v-if="keyword" class="clear" @tap="clearKeyword">×</text>
-      </view>
+    <view class="top-area">
+      <view class="hero">
+        <view class="head-row">
+          <view class="head-left">
+            <text class="page-title">客户</text>
+            <text v-if="list.length" class="count-pill">已加载 {{ list.length }} 位</text>
+          </view>
+          <view class="create-pill" @tap="openCreate">
+            <text class="create-plus">+</text>
+            <text class="create-text">新建客户</text>
+          </view>
+        </view>
 
-      <!-- 单行多维筛选条 -->
-      <view class="filter-bar">
-        <view
-          class="f-item"
-          :class="{ hl: !!routeTemplateId || !!tripDay || activeDropdown === 'route' }"
-          @tap="toggleDropdown('route')"
-        >
-          <text class="f-text">{{ routeLabel }}</text>
-          <view class="caret" :class="{ up: activeDropdown === 'route' }" />
-        </view>
-        <view
-          v-if="isAdmin"
-          class="f-item"
-          :class="{ hl: !!salesId || activeDropdown === 'sales' }"
-          @tap="toggleDropdown('sales')"
-        >
-          <text class="f-text">{{ salesLabel }}</text>
-          <view class="caret" :class="{ up: activeDropdown === 'sales' }" />
-        </view>
-        <view
-          class="f-item"
-          :class="{ hl: !!status || activeDropdown === 'status' }"
-          @tap="toggleDropdown('status')"
-        >
-          <text class="f-text">{{ statusText }}</text>
-          <view class="caret" :class="{ up: activeDropdown === 'status' }" />
-        </view>
-        <view
-          class="f-item"
-          :class="{ hl: orderBy !== 'id' || activeDropdown === 'sort' }"
-          @tap="toggleDropdown('sort')"
-        >
-          <text class="f-text">{{ sortLabel }}</text>
-          <view class="caret" :class="{ up: activeDropdown === 'sort' }" />
+        <view class="search-box">
+          <view class="search-icon" />
+          <input
+            v-model="keyword"
+            class="search-input"
+            placeholder="搜索客户名称 / 手机号"
+            confirm-type="search"
+            @confirm="reload"
+          />
+          <text v-if="keyword" class="clear" @tap="clearKeyword">×</text>
         </view>
       </view>
 
-      <view v-if="activeDropdown" class="dropdown-panel">
-        <scroll-view scroll-y class="dropdown-scroll" :show-scrollbar="false">
-          <template v-if="activeDropdown === 'route'">
-            <view class="dropdown-item" :class="{ on: !routeTemplateId && !tripDay }" @tap="pickRoute(0)">
-              <text class="d-text">全部路线</text>
-              <text v-if="!routeTemplateId && !tripDay" class="d-check">✓</text>
-            </view>
-            <view class="dropdown-sec">按出车日期</view>
-            <view
-              v-for="opt in tripDayOpts"
-              :key="opt.value"
-              class="dropdown-item"
-              :class="{ on: tripDay === opt.value }"
-              @tap="pickTripDay(opt.value)"
-            >
-              <view class="d-text-row">
-                <text class="d-text">{{ opt.label }}</text>
-                <text class="d-sub">{{ opt.dateText }}</text>
+      <view class="filter-wrap">
+        <view class="filter-card">
+          <view
+            class="f-item"
+            :class="{ hl: !!routeTemplateId || !!tripDay || activeDropdown === 'route' }"
+            @tap="toggleDropdown('route')"
+          >
+            <text class="f-text">{{ routeLabel }}</text>
+            <view class="caret" :class="{ up: activeDropdown === 'route' }" />
+          </view>
+          <view
+            v-if="isAdmin"
+            class="f-item"
+            :class="{ hl: !!salesId || activeDropdown === 'sales' }"
+            @tap="toggleDropdown('sales')"
+          >
+            <text class="f-text">{{ salesLabel }}</text>
+            <view class="caret" :class="{ up: activeDropdown === 'sales' }" />
+          </view>
+          <view
+            class="f-item"
+            :class="{ hl: !!status || activeDropdown === 'status' }"
+            @tap="toggleDropdown('status')"
+          >
+            <text class="f-text">{{ statusText }}</text>
+            <view class="caret" :class="{ up: activeDropdown === 'status' }" />
+          </view>
+          <view
+            class="f-item"
+            :class="{ hl: orderBy !== 'id' || activeDropdown === 'sort' }"
+            @tap="toggleDropdown('sort')"
+          >
+            <text class="f-text">{{ sortLabel }}</text>
+            <view class="caret" :class="{ up: activeDropdown === 'sort' }" />
+          </view>
+        </view>
+
+        <view v-if="activeDropdown" class="dropdown-panel">
+          <scroll-view scroll-y class="dropdown-scroll" :show-scrollbar="false">
+            <template v-if="activeDropdown === 'route'">
+              <view class="dropdown-item" :class="{ on: !routeTemplateId && !tripDay }" @tap="pickRoute(0)">
+                <text class="d-text">全部路线</text>
+                <text v-if="!routeTemplateId && !tripDay" class="d-check">✓</text>
               </view>
-              <text v-if="tripDay === opt.value" class="d-check">✓</text>
-            </view>
-            <view v-if="routeTemplates.length" class="dropdown-sec">常用路线</view>
-            <view
-              v-for="r in routeTemplates"
-              :key="r.id"
-              class="dropdown-item"
-              :class="{ on: routeTemplateId === r.id }"
-              @tap="pickRoute(r.id)"
-            >
-              <text class="d-text">{{ r.name }}</text>
-              <text v-if="routeTemplateId === r.id" class="d-check">✓</text>
-            </view>
-          </template>
+              <view class="dropdown-sec">按出车日期</view>
+              <view
+                v-for="opt in tripDayOpts"
+                :key="opt.value"
+                class="dropdown-item"
+                :class="{ on: tripDay === opt.value }"
+                @tap="pickTripDay(opt.value)"
+              >
+                <view class="d-text-row">
+                  <text class="d-text">{{ opt.label }}</text>
+                  <text class="d-sub">{{ opt.dateText }}</text>
+                </view>
+                <text v-if="tripDay === opt.value" class="d-check">✓</text>
+              </view>
+              <view v-if="routeTemplates.length" class="dropdown-sec">常用路线</view>
+              <view
+                v-for="r in routeTemplates"
+                :key="r.id"
+                class="dropdown-item"
+                :class="{ on: routeTemplateId === r.id }"
+                @tap="pickRoute(r.id)"
+              >
+                <text class="d-text">{{ r.name }}</text>
+                <text v-if="routeTemplateId === r.id" class="d-check">✓</text>
+              </view>
+            </template>
 
-          <template v-else-if="activeDropdown === 'sales'">
-            <view class="dropdown-item" :class="{ on: !salesId }" @tap="pickSales(0)">
-              <text class="d-text">全部归属</text>
-              <text v-if="!salesId" class="d-check">✓</text>
-            </view>
-            <view
-              v-for="s in salesOptions"
-              :key="s.id"
-              class="dropdown-item"
-              :class="{ on: salesId === s.id }"
-              @tap="pickSales(s.id)"
-            >
-              <text class="d-text">{{ s.is_admin ? `管·${s.name}` : s.name }}</text>
-              <text v-if="salesId === s.id" class="d-check">✓</text>
-            </view>
-          </template>
+            <template v-else-if="activeDropdown === 'sales'">
+              <view class="dropdown-item" :class="{ on: !salesId }" @tap="pickSales(0)">
+                <text class="d-text">全部归属</text>
+                <text v-if="!salesId" class="d-check">✓</text>
+              </view>
+              <view
+                v-for="s in salesOptions"
+                :key="s.id"
+                class="dropdown-item"
+                :class="{ on: salesId === s.id }"
+                @tap="pickSales(s.id)"
+              >
+                <text class="d-text">{{ s.is_admin ? `管·${s.name}` : s.name }}</text>
+                <text v-if="salesId === s.id" class="d-check">✓</text>
+              </view>
+            </template>
 
-          <template v-else-if="activeDropdown === 'status'">
-            <view
-              v-for="opt in statusOpts"
-              :key="opt.value"
-              class="dropdown-item"
-              :class="{ on: status === opt.value }"
-              @tap="pickStatus(opt.value)"
-            >
-              <text class="d-text">{{ opt.label }}</text>
-              <text v-if="status === opt.value" class="d-check">✓</text>
-            </view>
-          </template>
+            <template v-else-if="activeDropdown === 'status'">
+              <view
+                v-for="opt in statusOpts"
+                :key="opt.value"
+                class="dropdown-item"
+                :class="{ on: status === opt.value }"
+                @tap="pickStatus(opt.value)"
+              >
+                <text class="d-text">{{ opt.label }}</text>
+                <text v-if="status === opt.value" class="d-check">✓</text>
+              </view>
+            </template>
 
-          <template v-else>
-            <view
-              v-for="opt in sortOpts"
-              :key="opt.value"
-              class="dropdown-item"
-              :class="{ on: orderBy === opt.value }"
-              @tap="pickSort(opt.value)"
-            >
-              <text class="d-text">{{ opt.label }}</text>
-              <text v-if="orderBy === opt.value" class="d-check">✓</text>
-            </view>
-          </template>
-        </scroll-view>
+            <template v-else>
+              <view
+                v-for="opt in sortOpts"
+                :key="opt.value"
+                class="dropdown-item"
+                :class="{ on: orderBy === opt.value }"
+                @tap="pickSort(opt.value)"
+              >
+                <text class="d-text">{{ opt.label }}</text>
+                <text v-if="orderBy === opt.value" class="d-check">✓</text>
+              </view>
+            </template>
+          </scroll-view>
+        </view>
       </view>
     </view>
 
     <view v-if="activeDropdown" class="dropdown-mask" @tap="closeDropdown" @touchmove.stop.prevent />
 
-    <view class="sum">
-      <text>已加载 {{ list.length }} 位<text v-if="list.length"> · 欠款 <text class="sum-owe">{{ formatMoney(totalDebt) }}</text></text></text>
-      <text v-if="hasFilter || keyword" class="sum-reset" @tap="resetFilter">重置筛选</text>
-    </view>
+    <view class="content">
+      <view class="summary-bar">
+        <view class="sum-left">
+          <text class="sum-total">共 {{ list.length }} 位</text>
+          <view v-if="pendingCount > 0" class="pending-pill" @tap="pickStatus('pending')">待审 {{ pendingCount }}</view>
+        </view>
+        <view class="sum-right">
+          <text v-if="list.length" class="sum-debt">欠款 <text class="sum-owe">{{ formatMoney(totalDebt) }}</text></text>
+          <view v-if="hasFilter || keyword" class="reset-pill" @tap="resetFilter">重置</view>
+        </view>
+      </view>
 
-    <view class="list">
-      <view v-if="list.length" class="cust-list">
-        <view
-          v-for="c in list"
-          :key="c.id"
-          class="cust-row"
-          :class="{ pending: c.status === 'pending' }"
-          @tap="goDetail(c.id)"
-        >
-          <view class="row-top">
-            <view class="row-title">
-              <text class="name">{{ c.name }}</text>
-              <text v-if="c.level_nickname" class="badge badge-level">{{ c.level_nickname }}</text>
-              <text
-                v-if="c.status !== 'active'"
-                class="badge"
-                :class="`badge-${statusType(c.status)}`"
-              >{{ statusLabel(c.status) }}</text>
+      <view class="list">
+        <view v-if="list.length" class="cust-list">
+          <view
+            v-for="c in list"
+            :key="c.id"
+            class="cust-card"
+            :class="{ pending: c.status === 'pending' }"
+            @tap="goDetail(c.id)"
+          >
+            <view class="avatar" :class="c.status === 'pending' ? 'av-amber' : avatarClass(c.id)">
+              {{ firstChar(c.name) }}
             </view>
-            <view class="row-debt">
-              <text v-if="owe(c) > 0" class="debt-amt">{{ formatMoney(c.ar_balance) }}</text>
-              <text v-else class="debt-none">无欠款</text>
-            </view>
-          </view>
+            <view class="card-main">
+              <view class="row-top">
+                <view class="row-title">
+                  <text class="name">{{ c.name }}</text>
+                  <text v-if="c.level_nickname" class="badge badge-level">{{ c.level_nickname }}</text>
+                  <text
+                    v-if="c.status !== 'active'"
+                    class="badge"
+                    :class="`badge-${statusType(c.status)}`"
+                  >{{ statusLabel(c.status) }}</text>
+                </view>
+                <view class="row-debt">
+                  <text v-if="owe(c) > 0" class="debt-pill">{{ formatMoney(c.ar_balance) }}</text>
+                  <text v-else class="debt-none">无欠款</text>
+                </view>
+              </view>
 
-          <view class="row-sub">
-            <view class="row-meta">
-              <text class="town">{{ c.town || c.district || c.city || c.province || '未设地点' }}</text>
-              <text> · {{ deliveryLabel(c.default_delivery_mode) }}</text>
-              <text v-if="c.contact_name"> · {{ c.contact_name }}</text>
-              <text v-if="c.sales_name"> · {{ c.sales_name }}</text>
-              <text v-if="c.referrer_customer_name"> · 荐:{{ c.referrer_customer_name }}</text>
-            </view>
-            <view class="row-acts">
-              <view v-if="isAdmin && c.status === 'pending'" class="a-btn audit" @tap.stop="goAudit()">审核</view>
-              <view v-if="c.phone" class="a-btn call" @tap.stop="callPhone(c.phone)">拨号</view>
+              <view class="row-sub">
+                <view class="row-meta">
+                  <text class="town">{{ c.town || c.district || c.city || c.province || '未设地点' }}</text>
+                  <text class="mode-tag">{{ deliveryLabel(c.default_delivery_mode) }}</text>
+                  <text v-if="c.contact_name" class="meta-item">· {{ c.contact_name }}</text>
+                  <text v-if="c.sales_name" class="meta-item">· {{ c.sales_name }}</text>
+                  <text v-if="c.referrer_customer_name" class="meta-item">· 荐:{{ c.referrer_customer_name }}</text>
+                </view>
+                <view class="row-acts">
+                  <view v-if="isAdmin && c.status === 'pending'" class="a-btn audit" @tap.stop="goAudit()">审核</view>
+                  <view v-if="c.phone" class="a-btn call" @tap.stop="callPhone(c.phone)">拨号</view>
+                </view>
+              </view>
             </view>
           </view>
         </view>
+        <empty-state
+          v-else-if="!loading"
+          icon="👥"
+          :text="hasFilter || keyword ? '没有符合条件的客户' : '暂无客户'"
+          :action="hasFilter || keyword ? '清空筛选' : '去推广'"
+          @action="hasFilter || keyword ? resetFilter() : goPromotion()"
+        />
+        <view v-if="loadingMore" class="load-more">加载中...</view>
+        <view v-else-if="noMore && list.length" class="load-more">没有更多了</view>
+        <view v-else-if="!loading && list.length" class="load-more" @tap="loadMore">上拉加载更多</view>
       </view>
-      <empty-state
-        v-else-if="!loading"
-        icon="👥"
-        :text="hasFilter || keyword ? '没有符合条件的客户' : '暂无客户'"
-        :action="hasFilter || keyword ? '清空筛选' : '去推广'"
-        @action="hasFilter || keyword ? resetFilter() : goPromotion()"
-      />
-      <view v-if="loadingMore" class="load-more">加载中...</view>
-      <view v-else-if="noMore && list.length" class="load-more">没有更多了</view>
-      <view v-else-if="!loading && list.length" class="load-more" @tap="loadMore">上拉加载更多</view>
-    </view>
-
-    <view class="fab" @tap="openCreate">
-      <text class="fab-plus">+</text>
-      <text class="fab-text">新建客户</text>
     </view>
 
     <!-- 新建客户 -->
@@ -459,6 +481,15 @@ const hasFilter = computed(
   () => !!status.value || !!salesId.value || !!routeTemplateId.value || !!tripDay.value || orderBy.value !== 'id',
 )
 const totalDebt = computed(() => list.value.reduce((sum, c) => sum + owe(c), 0))
+const pendingCount = computed(() => list.value.filter((c) => c.status === 'pending').length)
+
+const AVATAR_CLASSES = ['av-blue', 'av-teal', 'av-indigo', 'av-sky', 'av-violet'] as const
+function firstChar(name: string) {
+  return (name || '').trim().charAt(0) || '?'
+}
+function avatarClass(id: number) {
+  return AVATAR_CLASSES[Math.abs(id) % AVATAR_CLASSES.length]
+}
 
 const routeLabel = computed(() => {
   if (tripDay.value) {
@@ -856,27 +887,79 @@ onReachBottom(() => {
 <style lang="scss" scoped>
 .customers-page {
   min-height: 100vh;
-  display: flex;
-  flex-direction: column;
-  background: #f5f7fa;
+  background: #f3f5f9;
 }
 
-/* 紧凑搜索栏 */
-.tools {
+/* 顶部：蓝色渐变头区 + 叠放筛选卡 */
+.top-area {
   position: sticky;
   top: 0;
   z-index: 20;
+}
+.hero {
+  background: linear-gradient(160deg, #1d4ed8 0%, #2563eb 52%, #3b82f6 100%);
+  padding: calc(var(--status-bar-height, 0px) + 16rpx) 28rpx 32rpx;
+}
+.head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.head-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+.page-title {
+  flex: none;
+  font-size: 40rpx;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: 1rpx;
+}
+.count-pill {
+  flex: none;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1rpx solid rgba(255, 255, 255, 0.24);
+  font-size: 20rpx;
+  color: rgba(255, 255, 255, 0.92);
+}
+.create-pill {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4rpx;
+  height: 56rpx;
+  padding: 0 22rpx;
+  border-radius: 28rpx;
   background: #fff;
-  padding: calc(var(--status-bar-height, 0px) + 12rpx) 20rpx 10rpx;
+  color: #2563eb;
+  box-shadow: 0 6rpx 16rpx rgba(13, 42, 96, 0.18);
+}
+.create-plus {
+  font-size: 30rpx;
+  line-height: 1;
+  margin-top: -2rpx;
+}
+.create-text {
+  font-size: 24rpx;
+  font-weight: 600;
 }
 .search-box {
   display: flex;
   align-items: center;
   gap: 12rpx;
-  height: 64rpx;
-  padding: 0 24rpx;
-  background: #f3f5f9;
-  border-radius: 32rpx;
+  height: 72rpx;
+  margin-top: 22rpx;
+  padding: 0 26rpx;
+  background: #fff;
+  border-radius: 36rpx;
+  box-shadow: 0 6rpx 20rpx rgba(15, 23, 42, 0.1);
 }
 .search-icon {
   position: relative;
@@ -912,25 +995,41 @@ onReachBottom(() => {
   padding: 0 4rpx;
 }
 
-/* 单行多维筛选条 */
-.filter-bar {
+/* 叠放在蓝头下缘的筛选卡 */
+.filter-wrap {
+  position: relative;
+  z-index: 22;
+  margin: -16rpx 24rpx 0;
+}
+.filter-card {
   display: flex;
   align-items: center;
-  height: 68rpx;
-  margin: 10rpx -20rpx -10rpx;
+  height: 78rpx;
+  padding: 0 4rpx;
   background: #fff;
-  border-bottom: 1rpx solid #eef1f6;
+  border-radius: 28rpx;
+  box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, 0.08);
 }
 .f-item {
+  position: relative;
   flex: 1;
   min-width: 0;
   height: 100%;
-  padding: 0 8rpx;
+  padding: 0 6rpx;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6rpx;
+}
+.f-item + .f-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 22rpx;
+  bottom: 22rpx;
+  width: 1rpx;
+  background: rgba(15, 23, 42, 0.06);
 }
 .f-text {
   display: block;
@@ -971,17 +1070,17 @@ onReachBottom(() => {
   bottom: 0;
   left: 0;
   z-index: 19;
-  background: rgba(15, 23, 42, 0.28);
+  background: rgba(15, 23, 42, 0.32);
 }
 .dropdown-panel {
   position: absolute;
   left: 0;
   right: 0;
-  top: 100%;
+  top: calc(100% + 12rpx);
   z-index: 30;
   background: #fff;
-  border-radius: 0 0 20rpx 20rpx;
-  box-shadow: 0 12rpx 32rpx rgba(15, 23, 42, 0.1);
+  border-radius: 28rpx;
+  box-shadow: 0 20rpx 48rpx rgba(15, 23, 42, 0.16);
   overflow: hidden;
 }
 .dropdown-scroll {
@@ -1064,14 +1163,50 @@ onReachBottom(() => {
   font-weight: 600;
 }
 
-/* 紧凑汇总条 */
-.sum {
+/* 汇总条 */
+.content {
+  padding: 20rpx 24rpx 0;
+}
+.summary-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16rpx;
-  padding: 10rpx 24rpx;
-  background: #f5f7fa;
+  padding: 16rpx 22rpx;
+  background: linear-gradient(90deg, #ffffff 0%, #f8fbff 100%);
+  border: 1rpx solid rgba(37, 99, 235, 0.08);
+  border-radius: 24rpx;
+}
+.sum-left {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  min-width: 0;
+}
+.sum-total {
+  font-size: 23rpx;
+  font-weight: 500;
+  color: #4b5563;
+}
+.pending-pill {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 38rpx;
+  padding: 0 14rpx;
+  border-radius: 19rpx;
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+  font-size: 20rpx;
+  font-weight: 600;
+}
+.sum-right {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
+}
+.sum-debt {
   font-size: 22rpx;
   color: #6b7280;
 }
@@ -1080,41 +1215,95 @@ onReachBottom(() => {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.sum-reset {
+.reset-pill {
   flex: none;
+  display: flex;
+  align-items: center;
+  height: 40rpx;
+  padding: 0 18rpx;
+  border-radius: 20rpx;
+  background: rgba(37, 99, 235, 0.1);
   color: #2563eb;
+  font-size: 21rpx;
+  font-weight: 500;
 }
 
-/* 高密度客户列表 */
+/* 客户卡片列表 */
 .list {
-  flex: 1;
-  padding-bottom: 160rpx;
+  padding: 20rpx 0 48rpx;
 }
-.cust-list {
+.cust-card {
+  position: relative;
+  display: flex;
+  gap: 20rpx;
+  padding: 22rpx 24rpx;
   background: #fff;
-  border-top: 1rpx solid #eef1f6;
-  border-bottom: 1rpx solid #eef1f6;
+  border-radius: 28rpx;
+  box-shadow: 0 4rpx 20rpx rgba(15, 23, 42, 0.045);
 }
-.cust-row {
-  padding: 18rpx 24rpx;
-  border-bottom: 1rpx solid #f0f3f7;
+.cust-card + .cust-card {
+  margin-top: 18rpx;
 }
-.cust-row:last-child {
-  border-bottom: none;
+.cust-card.pending {
+  background: linear-gradient(100deg, #fffdf7 0%, #fffaef 100%);
 }
-.cust-row:active {
-  background: #f8fafc;
+.cust-card.pending::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 22rpx;
+  bottom: 22rpx;
+  width: 7rpx;
+  border-radius: 0 7rpx 7rpx 0;
+  background: #f59e0b;
 }
-.cust-row.pending {
-  padding-left: 18rpx;
-  border-left: 6rpx solid #f59e0b;
-  background: #fffdf7;
+.avatar {
+  flex: none;
+  width: 80rpx;
+  height: 80rpx;
+  border-radius: 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32rpx;
+  font-weight: 600;
+}
+.av-blue {
+  background: #e8f0fe;
+  color: #2563eb;
+}
+.av-teal {
+  background: #e4f6f2;
+  color: #0f9488;
+}
+.av-indigo {
+  background: #ebeafe;
+  color: #6366f1;
+}
+.av-sky {
+  background: #e6f4fd;
+  color: #0284c7;
+}
+.av-violet {
+  background: #f3ecfe;
+  color: #8b5cf6;
+}
+.av-amber {
+  background: #fdf1d8;
+  color: #b45309;
+}
+.card-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 .row-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16rpx;
+  gap: 14rpx;
 }
 .row-title {
   flex: 1;
@@ -1127,8 +1316,8 @@ onReachBottom(() => {
   display: block;
   flex: 0 1 auto;
   min-width: 0;
-  font-size: 28rpx;
-  font-weight: 600;
+  font-size: 29rpx;
+  font-weight: 700;
   color: #1f2937;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1160,23 +1349,29 @@ onReachBottom(() => {
 .row-debt {
   flex: none;
 }
-.debt-amt {
-  font-size: 28rpx;
+.debt-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 38rpx;
+  padding: 0 14rpx;
+  border-radius: 19rpx;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 22rpx;
   font-weight: 700;
-  color: #c9343d;
   font-variant-numeric: tabular-nums;
 }
 .debt-none {
-  font-size: 22rpx;
-  font-weight: 400;
-  color: #b0b8c5;
+  font-size: 21rpx;
+  color: #c0c7d2;
 }
 .row-sub {
+  min-height: 48rpx;
+  margin-top: 10rpx;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16rpx;
-  margin-top: 8rpx;
+  gap: 14rpx;
 }
 .row-meta {
   flex: 1;
@@ -1189,7 +1384,20 @@ onReachBottom(() => {
 }
 .row-meta .town {
   color: #4b5563;
-  font-weight: 500;
+  font-weight: 600;
+}
+.mode-tag {
+  display: inline-block;
+  margin: 0 10rpx;
+  padding: 2rpx 10rpx;
+  border-radius: 8rpx;
+  background: #f3f4f6;
+  color: #6b7280;
+  font-size: 19rpx;
+  vertical-align: middle;
+}
+.meta-item {
+  color: #9aa4b2;
 }
 .row-acts {
   flex: none;
@@ -1224,31 +1432,6 @@ onReachBottom(() => {
   padding: 24rpx 0 8rpx;
   font-size: 22rpx;
   color: #a9b4c2;
-}
-
-/* FAB */
-.fab {
-  position: fixed;
-  right: 28rpx;
-  bottom: 130rpx;
-  z-index: 15;
-  height: 76rpx;
-  padding: 0 26rpx 0 20rpx;
-  display: flex;
-  align-items: center;
-  gap: 10rpx;
-  border-radius: 38rpx;
-  background: linear-gradient(135deg, #3b82f6, #2563eb);
-  box-shadow: 0 12rpx 28rpx rgba(37, 99, 235, 0.32);
-  color: #fff;
-}
-.fab-plus {
-  font-size: 36rpx;
-  line-height: 1;
-}
-.fab-text {
-  font-size: 25rpx;
-  font-weight: 600;
 }
 
 /* 新建客户弹层 */

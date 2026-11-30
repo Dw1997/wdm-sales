@@ -573,6 +573,7 @@ async function createDraftReceipts() {
           const qtyNum = Number(getDraftQtyStr(it))
           return {
             spu_id: it.spu_id,
+            stock_group: it.stock_group || '',
             sku_id: it.sku_id,
             quantity: (Number.isFinite(qtyNum) && qtyNum > 0 ? qtyNum : Number(it.shortage_quantity)).toFixed(1),
             unit_cost: String(it.suggested_unit_cost),

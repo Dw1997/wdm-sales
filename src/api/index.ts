@@ -3,6 +3,8 @@
 
 import { request, uploadImage } from './request'
 import type {
+  BatchConfirmPickupItemPayload,
+  BatchConfirmPickupsResult,
   CallListCustomer,
   CallResult,
   CatalogCategoriesResponse,
@@ -79,6 +81,8 @@ import type {
   VendorPayablePage,
   VendorPaymentPayload,
   VendorPaymentResult,
+  VendorPickupList,
+  VendorPickupStatus,
   VisitRecord,
   Warn,
 } from '@/types'
@@ -487,6 +491,27 @@ export const purchaseApi = {
       method: 'POST',
       data: { version },
       idempotent: false,
+    }),
+
+  vendorPickups: (
+    params: {
+      status?: VendorPickupStatus
+      vendor_id?: number
+      date_from?: string
+      date_to?: string
+    } = {},
+  ) =>
+    request<VendorPickupList>({
+      url: '/purchase-receipts/vendor-pickups',
+      params,
+      showLoading: false,
+    }),
+
+  batchConfirmPickups: (items: BatchConfirmPickupItemPayload[]) =>
+    request<BatchConfirmPickupsResult>({
+      url: '/purchase-receipts/batch-confirm-pickups',
+      method: 'POST',
+      data: { items },
     }),
 }
 

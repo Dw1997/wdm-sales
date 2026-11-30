@@ -9,93 +9,222 @@
 
     <block v-else>
       <view class="filter-bar">
-        <view class="status-row">
-          <text
-            v-for="opt in statusOpts"
-            :key="opt.value"
-            class="status-opt"
-            :class="{ on: status === opt.value }"
-            @tap="onStatusChange(opt.value)"
-          >{{ opt.label }}</text>
+        <view class="main-tabs">
+          <view
+            class="main-tab"
+            :class="{ on: activeTab === 'pickups' }"
+            @tap="switchTab('pickups')"
+          >对单拿货</view>
+          <view
+            class="main-tab"
+            :class="{ on: activeTab === 'receipts' }"
+            @tap="switchTab('receipts')"
+          >进货记录</view>
         </view>
 
-        <view class="quick-row">
-          <scroll-view scroll-x class="quick-scroll">
-            <view class="quick-line">
-              <view class="quick-pill" :class="{ on: spuId !== null }" @tap="openSpuSheet">
-                <text v-if="spuId !== null" class="qp-text qp-ellipsis">{{ spuName }}</text>
-                <text v-else class="qp-text">🔍 商品</text>
-                <text v-if="spuId !== null" class="qp-clear" @tap.stop="clearSpu">×</text>
+        <!-- 对单拿货筛选 -->
+        <block v-if="activeTab === 'pickups'">
+          <view class="status-row">
+            <text
+              v-for="opt in pickupStatusOpts"
+              :key="opt.value"
+              class="status-opt"
+              :class="{ on: pickupStatus === opt.value }"
+              @tap="onPickupStatusChange(opt.value)"
+            >{{ opt.label }}</text>
+          </view>
+
+          <view class="quick-row">
+            <scroll-view scroll-x class="quick-scroll">
+              <view class="quick-line">
+                <view
+                  class="quick-pill"
+                  :class="{ on: pickupVendorId !== null }"
+                  @tap="openVendorSheet"
+                >
+                  <text v-if="pickupVendorId !== null" class="qp-text qp-ellipsis">{{ pickupVendorLabel }}</text>
+                  <text v-else class="qp-text">供应商 ▾</text>
+                  <text v-if="pickupVendorId !== null" class="qp-clear" @tap.stop="clearVendor">×</text>
+                </view>
+
+                <view class="quick-pill" :class="{ on: !!pickupTimeLabel }" @tap="openTimeSheet">
+                  <text v-if="pickupTimeLabel" class="qp-text qp-ellipsis">{{ pickupTimeLabel }}</text>
+                  <text v-else class="qp-text">日期 ▾</text>
+                  <text v-if="pickupTimeLabel" class="qp-clear" @tap.stop="clearTimeFilter">×</text>
+                </view>
               </view>
-
-              <view class="quick-pill" :class="{ on: vendorId !== null }" @tap="openVendorSheet">
-                <text v-if="vendorId !== null" class="qp-text qp-ellipsis">{{ vendorLabel }}</text>
-                <text v-else class="qp-text">供应商 ▾</text>
-                <text v-if="vendorId !== null" class="qp-clear" @tap.stop="clearVendor">×</text>
-              </view>
-
-              <view class="quick-pill" :class="{ on: !!timeLabel }" @tap="openTimeSheet">
-                <text v-if="timeLabel" class="qp-text qp-ellipsis">{{ timeLabel }}</text>
-                <text v-else class="qp-text">时间 ▾</text>
-                <text v-if="timeLabel" class="qp-clear" @tap.stop="clearTimeFilter">×</text>
-              </view>
-
-              <view class="quick-pill" :class="{ on: sourceType !== '' }" @tap="openSourceSheet">
-                <text v-if="sourceType" class="qp-text qp-ellipsis">{{ sourceLabel }}</text>
-                <text v-else class="qp-text">来源 ▾</text>
-                <text v-if="sourceType" class="qp-clear" @tap.stop="clearSource">×</text>
-              </view>
-            </view>
-          </scroll-view>
-          <view v-if="hasExtraFilters" class="quick-reset" @tap="resetFilters">重置</view>
-        </view>
-      </view>
-
-      <view class="list">
-        <view v-if="loading && !list.length" class="page-loading">加载中...</view>
-
-        <block v-else-if="list.length">
-          <view v-for="r in list" :key="r.id" class="rc" @tap="goDetail(r.id)">
-            <view class="rc-top">
-              <text class="tag" :class="`tag-${sourceMeta(r).type}`">{{ sourceMeta(r).label }}</text>
-              <text class="tag" :class="`tag-${statusMeta(r).type}`">{{ statusMeta(r).label }}</text>
-              <text class="rc-time">{{ r.purchased_at ? formatDate(r.purchased_at) : '草稿待确认' }}</text>
-            </view>
-
-            <view class="rc-mid">
-              <text class="rc-vendor">{{ r.vendor_name }}</text>
-              <text v-if="r.order_no" class="rc-order">关联订单：{{ r.order_no }}</text>
-              <view v-if="r.items?.length" class="goods">
-                <text v-for="(it, i) in r.items.slice(0, 3)" :key="it.id || i" class="goods-line">
-                  {{ itemLabel(it) }} × {{ it.quantity }} @ ¥{{ it.unit_cost }}
-                </text>
-                <text v-if="r.items.length > 3" class="goods-more">共 {{ r.items.length }} 项商品</text>
-              </view>
-            </view>
-
-            <view class="rc-foot">
-              <text v-if="toNum(r.paid_amount) > 0" class="rc-paid">已付 {{ formatMoney(r.paid_amount) }}</text>
-              <text v-if="r.photos?.length" class="rc-photos">📷 {{ r.photos?.length }}张</text>
-              <text class="rc-amt">{{ r.source_type === 'return' ? '-' : '' }}{{ formatMoney(r.total_amount) }}</text>
-            </view>
+            </scroll-view>
+            <view v-if="pickupHasFilters" class="quick-reset" @tap="resetPickupFilters">重置</view>
           </view>
         </block>
 
-        <empty-state
-          v-else
-          icon="📦"
-          :text="hasActiveFilters ? '当前筛选条件下暂无进货单' : '暂无采购入库单'"
-          :action="hasActiveFilters ? '重置筛选' : '+ 新建采购入库'"
-          @action="onEmptyAction"
-        />
+        <!-- 进货记录筛选 -->
+        <block v-else>
+          <view class="status-row">
+            <text
+              v-for="opt in statusOpts"
+              :key="opt.value || 'all'"
+              class="status-opt"
+              :class="{ on: status === opt.value }"
+              @tap="onStatusChange(opt.value)"
+            >{{ opt.label }}</text>
+          </view>
 
-        <view v-if="loadingMore" class="load-more">加载中...</view>
-        <view v-else-if="noMore && list.length" class="load-more">没有更多了</view>
+          <view class="quick-row">
+            <scroll-view scroll-x class="quick-scroll">
+              <view class="quick-line">
+                <view class="quick-pill" :class="{ on: spuId !== null }" @tap="openSpuSheet">
+                  <text v-if="spuId !== null" class="qp-text qp-ellipsis">{{ spuName }}</text>
+                  <text v-else class="qp-text">🔍 商品</text>
+                  <text v-if="spuId !== null" class="qp-clear" @tap.stop="clearSpu">×</text>
+                </view>
+
+                <view class="quick-pill" :class="{ on: vendorId !== null }" @tap="openVendorSheet">
+                  <text v-if="vendorId !== null" class="qp-text qp-ellipsis">{{ vendorLabel }}</text>
+                  <text v-else class="qp-text">供应商 ▾</text>
+                  <text v-if="vendorId !== null" class="qp-clear" @tap.stop="clearVendor">×</text>
+                </view>
+
+                <view class="quick-pill" :class="{ on: !!timeLabel }" @tap="openTimeSheet">
+                  <text v-if="timeLabel" class="qp-text qp-ellipsis">{{ timeLabel }}</text>
+                  <text v-else class="qp-text">时间 ▾</text>
+                  <text v-if="timeLabel" class="qp-clear" @tap.stop="clearTimeFilter">×</text>
+                </view>
+
+                <view class="quick-pill" :class="{ on: sourceType !== '' }" @tap="openSourceSheet">
+                  <text v-if="sourceType" class="qp-text qp-ellipsis">{{ sourceLabel }}</text>
+                  <text v-else class="qp-text">来源 ▾</text>
+                  <text v-if="sourceType" class="qp-clear" @tap.stop="clearSource">×</text>
+                </view>
+              </view>
+            </scroll-view>
+            <view v-if="hasExtraFilters" class="quick-reset" @tap="resetFilters">重置</view>
+          </view>
+        </block>
       </view>
 
-      <view class="bottom-bar">
-        <button class="btn-primary create-btn" @tap="goCreate">+ 新建采购入库</button>
-      </view>
+      <!-- Tab 1：对单拿货 -->
+      <block v-if="activeTab === 'pickups'">
+        <view class="pickup-summary">
+          <text class="ps-line">
+            共 <text class="ps-strong">{{ pickupStats.groups }}</text> 组 · 未确认
+            <text class="ps-warn">{{ pickupStats.unconfirmed }}</text> 笔
+          </text>
+          <text class="ps-amount">合计 {{ formatMoney(pickupStats.amount) }}</text>
+        </view>
+
+        <view class="list pickups-list">
+          <view v-if="pickupLoading && !pickupGroups.length" class="page-loading">加载中...</view>
+
+          <block v-else-if="pickupGroups.length">
+            <view
+              v-for="g in pickupGroups"
+              :key="groupKey(g)"
+              class="pk-card"
+            >
+              <view class="pk-hd">
+                <text class="pk-date">{{ g.date }}</text>
+                <text class="pk-vendor">{{ g.vendor_name }}</text>
+                <text
+                  class="tag"
+                  :class="g.unconfirmed_count > 0 ? 'tag-warning' : 'tag-success'"
+                >{{ g.unconfirmed_count > 0 ? `待确认 ${g.unconfirmed_count} 笔` : '已确认' }}</text>
+              </view>
+
+              <view class="pk-items">
+                <view v-for="it in g.items" :key="it.order_item_id" class="pk-item">
+                  <view class="pk-item-main">
+                    <text class="pk-sku">{{ it.sku_name || it.spu_name }}</text>
+                    <text class="pk-meta">{{ it.customer_name }} · {{ it.order_no }}</text>
+                    <view class="pk-cost-row">
+                      <text class="pk-qty">× {{ it.quantity }}</text>
+                      <input
+                        v-if="!it.confirmed"
+                        class="pk-cost-input"
+                        type="digit"
+                        :value="costOf(it)"
+                        @input="onCostInput(it, $event)"
+                      />
+                      <text v-else class="pk-cost-ro" @tap="goReceiptDetail(it)">@ ¥{{ it.unit_cost }}</text>
+                    </view>
+                  </view>
+                  <text class="pk-sub">{{ formatMoney(lineAmount(it)) }}</text>
+                </view>
+              </view>
+
+              <view class="pk-ft">
+                <view class="pk-total-wrap">
+                  <text class="pk-total-label">{{ g.unconfirmed_count > 0 ? '待确认合计' : '合计' }}</text>
+                  <text class="pk-total">{{ formatMoney(g.unconfirmed_count > 0 ? groupUnconfirmedAmount(g) : groupTotalAmount(g)) }}</text>
+                </view>
+                <button
+                  v-if="g.unconfirmed_count > 0"
+                  class="btn-primary pk-confirm-btn"
+                  :disabled="confirmingGroupKey === groupKey(g)"
+                  @tap="confirmGroup(g)"
+                >一键确认拿货</button>
+              </view>
+            </view>
+          </block>
+
+          <empty-state
+            v-else
+            icon="🧾"
+            :text="pickupHasFilters ? '当前筛选条件下暂无对单拿货' : '暂无待对单拿货'"
+            :action="pickupHasFilters ? '重置筛选' : ''"
+            @action="onPickupEmptyAction"
+          />
+        </view>
+      </block>
+
+      <!-- Tab 2：进货记录 -->
+      <block v-else>
+        <view class="list">
+          <view v-if="loading && !list.length" class="page-loading">加载中...</view>
+
+          <block v-else-if="list.length">
+            <view v-for="r in list" :key="r.id" class="rc" @tap="goDetail(r.id)">
+              <view class="rc-top">
+                <text class="tag" :class="`tag-${sourceMeta(r).type}`">{{ sourceMeta(r).label }}</text>
+                <text class="tag" :class="`tag-${statusMeta(r).type}`">{{ statusMeta(r).label }}</text>
+                <text class="rc-time">{{ r.purchased_at ? formatDate(r.purchased_at) : '草稿待确认' }}</text>
+              </view>
+
+              <view class="rc-mid">
+                <text class="rc-vendor">{{ r.vendor_name }}</text>
+                <text v-if="r.order_no" class="rc-order">关联订单：{{ r.order_no }}</text>
+                <view v-if="r.items?.length" class="goods">
+                  <text v-for="(it, i) in r.items.slice(0, 3)" :key="it.id || i" class="goods-line">
+                    {{ itemLabel(it) }} × {{ it.quantity }} @ ¥{{ it.unit_cost }}
+                  </text>
+                  <text v-if="r.items.length > 3" class="goods-more">共 {{ r.items.length }} 项商品</text>
+                </view>
+              </view>
+
+              <view class="rc-foot">
+                <text v-if="toNum(r.paid_amount) > 0" class="rc-paid">已付 {{ formatMoney(r.paid_amount) }}</text>
+                <text v-if="r.photos?.length" class="rc-photos">📷 {{ r.photos?.length }}张</text>
+                <text class="rc-amt">{{ r.source_type === 'return' ? '-' : '' }}{{ formatMoney(r.total_amount) }}</text>
+              </view>
+            </view>
+          </block>
+
+          <empty-state
+            v-else
+            icon="📦"
+            :text="hasActiveFilters ? '当前筛选条件下暂无进货单' : '暂无采购入库单'"
+            :action="hasActiveFilters ? '重置筛选' : '+ 新建采购入库'"
+            @action="onEmptyAction"
+          />
+
+          <view v-if="loadingMore" class="load-more">加载中...</view>
+          <view v-else-if="noMore && list.length" class="load-more">没有更多了</view>
+        </view>
+
+        <view class="bottom-bar">
+          <button class="btn-primary create-btn" @tap="goCreate">+ 新建采购入库</button>
+        </view>
+      </block>
     </block>
 
     <!-- 按商品筛选 -->
@@ -159,14 +288,14 @@
             <view class="vi-main">
               <text class="vi-name">全部供应商</text>
             </view>
-            <text v-if="vendorId === null" class="vi-check">✓</text>
+            <text v-if="activeVendorId === null" class="vi-check">✓</text>
           </view>
-          <view class="vendor-item" @tap="pickVendor(0, '自己进货')">
+          <view v-if="activeTab === 'receipts'" class="vendor-item" @tap="pickVendor(0, '自己进货')">
             <view class="vi-main">
               <text class="vi-name">自己进货（不记应付）</text>
               <text class="vi-sub">不产生供应商应付</text>
             </view>
-            <text v-if="vendorId === 0" class="vi-check">✓</text>
+            <text v-if="activeVendorId === 0" class="vi-check">✓</text>
           </view>
           <view
             v-for="v in filteredVendors"
@@ -178,7 +307,7 @@
               <text class="vi-name">{{ v.name }}</text>
               <text v-if="vendorSub(v)" class="vi-sub">{{ vendorSub(v) }}</text>
             </view>
-            <text v-if="vendorId === v.id" class="vi-check">✓</text>
+            <text v-if="activeVendorId === v.id" class="vi-check">✓</text>
           </view>
           <view v-if="vendorLoading && !vendors.length" class="sheet-empty">加载中...</view>
           <view v-else-if="!filteredVendors.length" class="sheet-empty">
@@ -188,12 +317,12 @@
       </view>
     </view>
 
-    <!-- 按进货时间筛选 -->
+    <!-- 按时间 / 日期筛选 -->
     <view v-if="timeSheetVisible" class="sheet-mask">
       <view class="sheet-mask-bg" @tap="closeTimeSheet" @touchmove.stop.prevent></view>
       <view class="sheet" @tap.stop>
         <view class="sheet-hd">
-          <text class="sheet-title">按进货时间筛选</text>
+          <text class="sheet-title">{{ activeTab === 'pickups' ? '按日期筛选' : '按进货时间筛选' }}</text>
           <text class="sheet-close" @tap="closeTimeSheet">×</text>
         </view>
         <view class="time-body">
@@ -264,15 +393,215 @@ import { purchaseApi, spuApi, vendorApi } from '@/api'
 import { PURCHASE_SOURCE_TYPE, PURCHASE_STATUS } from '@/utils/dict'
 import { formatDate, formatMoney, toNum, ymd } from '@/utils/format'
 import type {
+  BatchConfirmPickupItemPayload,
   PurchaseReceipt,
   PurchaseReceiptItem,
   PurchaseSourceType,
   PurchaseStatus,
   Spu,
   Vendor,
+  VendorPickupGroup,
+  VendorPickupItem,
+  VendorPickupList,
+  VendorPickupStatus,
 } from '@/types'
 
 const auth = useAuthStore()
+
+/* ---------- 主标签 ---------- */
+
+type MainTab = 'pickups' | 'receipts'
+
+const activeTab = ref<MainTab>('pickups')
+
+function switchTab(tab: MainTab) {
+  if (activeTab.value === tab) return
+  activeTab.value = tab
+  if (tab === 'pickups') {
+    void loadPickups()
+  } else if (!receiptsLoaded.value || receiptsDirty.value) {
+    void reload()
+  }
+}
+
+/* ---------- 对单拿货 ---------- */
+
+const pickupStatus = ref<VendorPickupStatus>('unconfirmed')
+const pickupVendorId = ref<number | null>(null)
+const pickupVendorName = ref('')
+const pickupDateFrom = ref('')
+const pickupDateTo = ref('')
+
+const pickupStatusOpts: { label: string; value: VendorPickupStatus }[] = [
+  { label: '未确认', value: 'unconfirmed' },
+  { label: '已确认', value: 'confirmed' },
+  { label: '全部', value: 'all' },
+]
+
+const pickups = ref<VendorPickupList | null>(null)
+const pickupLoading = ref(false)
+const costEdits = ref<Record<number, string | undefined>>({})
+const confirmingGroupKey = ref('')
+
+let pickupSeq = 0
+
+const pickupGroups = computed<VendorPickupGroup[]>(() => pickups.value?.groups || [])
+
+const pickupVendorLabel = computed(() => {
+  if (pickupVendorId.value === null) return ''
+  return pickupVendorName.value || `供应商 #${pickupVendorId.value}`
+})
+
+const pickupTimeLabel = computed(() =>
+  rangeLabel(pickupDateFrom.value, pickupDateTo.value),
+)
+
+const pickupHasFilters = computed(
+  () =>
+    pickupStatus.value !== 'unconfirmed' ||
+    pickupVendorId.value !== null ||
+    !!pickupDateFrom.value ||
+    !!pickupDateTo.value,
+)
+
+const activeVendorId = computed(() =>
+  activeTab.value === 'pickups' ? pickupVendorId.value : vendorId.value,
+)
+
+const pickupStats = computed(() => {
+  let groups = 0
+  let unconfirmed = 0
+  let amount = 0
+  for (const g of pickupGroups.value) {
+    groups++
+    for (const it of g.items) {
+      amount += lineAmount(it)
+      if (!it.confirmed) unconfirmed++
+    }
+  }
+  return { groups, unconfirmed, amount }
+})
+
+function groupKey(g: VendorPickupGroup) {
+  return `${g.date}#${g.vendor_id}`
+}
+
+function costOf(it: VendorPickupItem) {
+  const edited = costEdits.value[it.order_item_id]
+  return edited === undefined ? it.unit_cost : edited
+}
+
+function lineAmount(it: VendorPickupItem) {
+  return toNum(it.quantity) * toNum(costOf(it))
+}
+
+function groupTotalAmount(g: VendorPickupGroup) {
+  return g.items.reduce((sum, it) => sum + lineAmount(it), 0)
+}
+
+function groupUnconfirmedAmount(g: VendorPickupGroup) {
+  return g.items.reduce((sum, it) => (it.confirmed ? sum : sum + lineAmount(it)), 0)
+}
+
+function onCostInput(it: VendorPickupItem, e: any) {
+  costEdits.value = {
+    ...costEdits.value,
+    [it.order_item_id]: String(e?.detail?.value ?? ''),
+  }
+}
+
+async function loadPickups() {
+  if (!auth.isAdmin) return
+  const seq = ++pickupSeq
+  pickupLoading.value = true
+  try {
+    const res = await purchaseApi.vendorPickups({
+      status: pickupStatus.value,
+      vendor_id: pickupVendorId.value !== null ? pickupVendorId.value : undefined,
+      date_from: pickupDateFrom.value || undefined,
+      date_to: pickupDateTo.value || undefined,
+    })
+    if (seq !== pickupSeq) return
+    pickups.value = res
+    const edits: Record<number, string> = {}
+    for (const g of res.groups || []) {
+      for (const it of g.items) {
+        if (!it.confirmed) edits[it.order_item_id] = String(it.unit_cost)
+      }
+    }
+    costEdits.value = edits
+  } catch {
+    /* request 层已提示 */
+  } finally {
+    if (seq === pickupSeq) pickupLoading.value = false
+  }
+}
+
+function onPickupStatusChange(v: VendorPickupStatus) {
+  if (pickupStatus.value === v) return
+  pickupStatus.value = v
+  void loadPickups()
+}
+
+function resetPickupFilters() {
+  pickupStatus.value = 'unconfirmed'
+  pickupVendorId.value = null
+  pickupVendorName.value = ''
+  pickupDateFrom.value = ''
+  pickupDateTo.value = ''
+  void loadPickups()
+}
+
+function onPickupEmptyAction() {
+  if (pickupHasFilters.value) resetPickupFilters()
+}
+
+function goReceiptDetail(it: VendorPickupItem) {
+  if (!it.purchase_receipt_id) return
+  uni.navigateTo({ url: `/pages/purchase/receipt-detail?id=${it.purchase_receipt_id}` })
+}
+
+function confirmGroup(g: VendorPickupGroup) {
+  const pending = g.items.filter((it) => !it.confirmed)
+  if (!pending.length) return
+
+  const payload: BatchConfirmPickupItemPayload[] = []
+  for (const it of pending) {
+    const cost = String(costOf(it)).trim()
+    if (!/^\d+(?:\.\d{1,4})?$/.test(cost)) {
+      uni.showToast({ title: `「${it.sku_name || it.spu_name}」进价无效`, icon: 'none' })
+      return
+    }
+    payload.push({ order_item_id: it.order_item_id, unit_cost: cost })
+  }
+
+  const total = pending.reduce((sum, it) => sum + lineAmount(it), 0)
+  uni.showModal({
+    title: '确认拿货',
+    content: `供应商：${g.vendor_name}\n共 ${pending.length} 笔，合计 ¥${total.toFixed(2)}\n确认后将生成进货单，是否继续？`,
+    confirmText: '确认',
+    success: (res) => {
+      if (res.confirm) void submitPickups(g, payload)
+    },
+  })
+}
+
+async function submitPickups(g: VendorPickupGroup, payload: BatchConfirmPickupItemPayload[]) {
+  if (confirmingGroupKey.value) return
+  confirmingGroupKey.value = groupKey(g)
+  try {
+    const res = await purchaseApi.batchConfirmPickups(payload)
+    uni.showToast({ title: `已确认 ${res.confirmed_count} 笔`, icon: 'none' })
+    receiptsDirty.value = true
+    await loadPickups()
+  } catch {
+    /* request 层已提示 */
+  } finally {
+    confirmingGroupKey.value = ''
+  }
+}
+
+/* ---------- 进货记录 ---------- */
 
 const list = ref<PurchaseReceipt[]>([])
 const loading = ref(false)
@@ -280,6 +609,9 @@ const loadingMore = ref(false)
 const noMore = ref(false)
 const page = ref(1)
 const PAGE_SIZE = 20
+
+const receiptsLoaded = ref(false)
+const receiptsDirty = ref(true)
 
 const status = ref<PurchaseStatus | ''>('')
 const sourceType = ref<PurchaseSourceType | ''>('')
@@ -330,19 +662,20 @@ function monthStart() {
   return ymd(1 - new Date().getDate())
 }
 
-const timeLabel = computed(() => {
-  const from = dateFrom.value
-  const to = dateTo.value
+function rangeLabel(from: string, to: string) {
   if (!from && !to) return ''
   if (from && to) {
     const today = ymd(0)
     if (from === today && to === today) return '今天'
+    if (from === ymd(-1) && to === ymd(-1)) return '昨天'
     if (from === ymd(-6) && to === today) return '近7天'
     if (from === monthStart() && to === today) return '本月'
     return `${mmdd(from)}~${mmdd(to)}`
   }
   return from ? `${mmdd(from)}起` : `至${mmdd(to)}`
-})
+}
+
+const timeLabel = computed(() => rangeLabel(dateFrom.value, dateTo.value))
 
 function sourceMeta(r: PurchaseReceipt) {
   return PURCHASE_SOURCE_TYPE[r.source_type] || { label: r.source_type, type: 'grey' }
@@ -377,6 +710,8 @@ async function reload() {
     const res = await fetchPage(1)
     list.value = res.items
     noMore.value = list.value.length >= res.total
+    receiptsLoaded.value = true
+    receiptsDirty.value = false
   } catch {
     /* request 层已提示 */
   } finally {
@@ -488,7 +823,7 @@ watch(spuKeyword, () => {
   }, 300)
 })
 
-/* ---------- 供应商筛选 ---------- */
+/* ---------- 供应商筛选（两个 Tab 复用） ---------- */
 
 const VENDOR_TYPE_LABEL: Record<string, string> = {
   market: '市场',
@@ -541,6 +876,14 @@ async function loadVendors() {
 }
 
 function pickVendor(id: number | null, name: string) {
+  if (activeTab.value === 'pickups') {
+    if (id === 0) return
+    pickupVendorId.value = id
+    pickupVendorName.value = name
+    closeVendorSheet()
+    void loadPickups()
+    return
+  }
   vendorId.value = id
   vendorName.value = id === 0 ? '自己进货' : name
   closeVendorSheet()
@@ -548,18 +891,25 @@ function pickVendor(id: number | null, name: string) {
 }
 
 function clearVendor() {
+  if (activeTab.value === 'pickups') {
+    pickupVendorId.value = null
+    pickupVendorName.value = ''
+    void loadPickups()
+    return
+  }
   vendorId.value = null
   vendorName.value = ''
   reload()
 }
 
-/* ---------- 时间筛选 ---------- */
+/* ---------- 时间 / 日期筛选（两个 Tab 复用） ---------- */
 
-type QuickKey = 'all' | 'today' | 'week' | 'month'
+type QuickKey = 'all' | 'today' | 'yesterday' | 'week' | 'month'
 
 const TIME_QUICKS: { key: QuickKey; label: string }[] = [
   { key: 'all', label: '全部' },
   { key: 'today', label: '今天' },
+  { key: 'yesterday', label: '昨天' },
   { key: 'week', label: '近7天' },
   { key: 'month', label: '本月' },
 ]
@@ -569,8 +919,8 @@ const tempFrom = ref('')
 const tempTo = ref('')
 
 function openTimeSheet() {
-  tempFrom.value = dateFrom.value
-  tempTo.value = dateTo.value
+  tempFrom.value = activeTab.value === 'pickups' ? pickupDateFrom.value : dateFrom.value
+  tempTo.value = activeTab.value === 'pickups' ? pickupDateTo.value : dateTo.value
   timeSheetVisible.value = true
 }
 
@@ -582,6 +932,7 @@ function quickActive(key: QuickKey) {
   const today = ymd(0)
   if (key === 'all') return !tempFrom.value && !tempTo.value
   if (key === 'today') return tempFrom.value === today && tempTo.value === today
+  if (key === 'yesterday') return tempFrom.value === ymd(-1) && tempTo.value === ymd(-1)
   if (key === 'week') return tempFrom.value === ymd(-6) && tempTo.value === today
   return tempFrom.value === monthStart() && tempTo.value === today
 }
@@ -594,6 +945,9 @@ function pickQuick(key: QuickKey) {
   } else if (key === 'today') {
     tempFrom.value = today
     tempTo.value = today
+  } else if (key === 'yesterday') {
+    tempFrom.value = ymd(-1)
+    tempTo.value = ymd(-1)
   } else if (key === 'week') {
     tempFrom.value = ymd(-6)
     tempTo.value = today
@@ -616,22 +970,40 @@ function confirmTime() {
     uni.showToast({ title: '开始日期不能晚于结束日期', icon: 'none' })
     return
   }
+  timeSheetVisible.value = false
+  if (activeTab.value === 'pickups') {
+    pickupDateFrom.value = tempFrom.value
+    pickupDateTo.value = tempTo.value
+    void loadPickups()
+    return
+  }
   dateFrom.value = tempFrom.value
   dateTo.value = tempTo.value
-  timeSheetVisible.value = false
   reload()
 }
 
 function clearTime() {
   tempFrom.value = ''
   tempTo.value = ''
+  timeSheetVisible.value = false
+  if (activeTab.value === 'pickups') {
+    pickupDateFrom.value = ''
+    pickupDateTo.value = ''
+    void loadPickups()
+    return
+  }
   dateFrom.value = ''
   dateTo.value = ''
-  timeSheetVisible.value = false
   reload()
 }
 
 function clearTimeFilter() {
+  if (activeTab.value === 'pickups') {
+    pickupDateFrom.value = ''
+    pickupDateTo.value = ''
+    void loadPickups()
+    return
+  }
   dateFrom.value = ''
   dateTo.value = ''
   reload()
@@ -679,7 +1051,7 @@ function goBack() {
 let firstShow = true
 
 onLoad(() => {
-  if (auth.isAdmin) reload()
+  if (auth.isAdmin) void loadPickups()
 })
 
 onShow(() => {
@@ -687,18 +1059,24 @@ onShow(() => {
     firstShow = false
     return
   }
-  if (auth.isAdmin) reload()
+  if (!auth.isAdmin) return
+  if (activeTab.value === 'pickups') void loadPickups()
+  else reload()
 })
 
 onPullDownRefresh(async () => {
   try {
-    if (auth.isAdmin) await reload()
+    if (!auth.isAdmin) return
+    if (activeTab.value === 'pickups') await loadPickups()
+    else await reload()
   } finally {
     uni.stopPullDownRefresh()
   }
 })
 
-onReachBottom(loadMore)
+onReachBottom(() => {
+  if (activeTab.value === 'receipts') void loadMore()
+})
 </script>
 
 <style lang="scss" scoped>
@@ -733,6 +1111,28 @@ onReachBottom(loadMore)
 .no-auth-btn {
   width: 100%;
   margin-top: 48rpx;
+}
+
+/* 顶部双标签 */
+.main-tabs {
+  display: flex;
+  gap: 12rpx;
+  padding: 16rpx 20rpx 4rpx;
+}
+.main-tab {
+  flex: 1;
+  text-align: center;
+  padding: 14rpx 0;
+  border-radius: 14rpx;
+  background: #f2f5f9;
+  color: #5f6d82;
+  font-size: 27rpx;
+  font-weight: 500;
+}
+.main-tab.on {
+  background: $uni-color-primary;
+  color: #fff;
+  font-weight: 600;
 }
 
 /* 筛选栏 */
@@ -821,7 +1221,173 @@ onReachBottom(loadMore)
   background: rgba(37, 99, 235, 0.08);
 }
 
-/* 列表 */
+/* 对单拿货统计条 */
+.pickup-summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 20rpx 30rpx 2rpx;
+  font-size: 23rpx;
+  color: #6f7d92;
+}
+.ps-strong {
+  font-weight: 700;
+  color: #1f2937;
+}
+.ps-warn {
+  font-weight: 700;
+  color: $uni-color-warning;
+}
+.ps-amount {
+  flex: none;
+  font-weight: 700;
+  color: #1f2937;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 对单拿货卡片 */
+.pickups-list {
+  padding: 6rpx 0 calc(40rpx + env(safe-area-inset-bottom));
+}
+.pk-card {
+  background: #fff;
+  border-radius: 18rpx;
+  padding: 20rpx 22rpx;
+  margin: 14rpx 20rpx 0;
+  box-shadow: 0 4rpx 14rpx rgba(22, 35, 58, 0.05);
+}
+.pk-hd {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+}
+.pk-date {
+  flex: none;
+  font-size: 24rpx;
+  font-weight: 600;
+  color: #1f2937;
+  font-variant-numeric: tabular-nums;
+}
+.pk-vendor {
+  flex: 1;
+  min-width: 0;
+  font-size: 23rpx;
+  color: #5f6d82;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.pk-hd .tag {
+  flex: none;
+  font-size: 19rpx;
+  font-weight: 600;
+  padding: 3rpx 12rpx;
+  border-radius: 6rpx;
+}
+.pk-items {
+  margin-top: 12rpx;
+  border-top: 1rpx solid #f4f7fa;
+}
+.pk-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+  padding: 14rpx 0;
+  border-bottom: 1rpx solid #f7f9fc;
+}
+.pk-item:last-child {
+  border-bottom: none;
+}
+.pk-item-main {
+  flex: 1;
+  min-width: 0;
+}
+.pk-sku {
+  display: block;
+  font-size: 25rpx;
+  font-weight: 500;
+  color: #1f2937;
+  line-height: 1.4;
+}
+.pk-meta {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: #9ca3af;
+}
+.pk-cost-row {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 8rpx;
+}
+.pk-qty {
+  flex: none;
+  font-size: 22rpx;
+  color: #6f7d92;
+}
+.pk-cost-input {
+  width: 150rpx;
+  height: 52rpx;
+  line-height: 52rpx;
+  padding: 0 12rpx;
+  border-radius: 8rpx;
+  border: 1rpx solid #dbe3ee;
+  background: #f8fafc;
+  font-size: 24rpx;
+  color: #1f2937;
+  text-align: right;
+}
+.pk-cost-ro {
+  font-size: 22rpx;
+  color: $uni-color-primary;
+}
+.pk-sub {
+  flex: none;
+  padding-top: 2rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #1f2937;
+  font-variant-numeric: tabular-nums;
+}
+.pk-ft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 6rpx;
+  padding-top: 14rpx;
+  border-top: 1rpx solid #f4f7fa;
+}
+.pk-total-wrap {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+.pk-total-label {
+  margin-right: 8rpx;
+  font-size: 21rpx;
+  color: #8d99aa;
+}
+.pk-total {
+  font-size: 30rpx;
+  font-weight: 700;
+  color: #1f2937;
+  font-variant-numeric: tabular-nums;
+}
+.pk-confirm-btn {
+  flex: none;
+  width: auto;
+  margin: 0;
+  padding: 0 28rpx;
+  height: 68rpx;
+  line-height: 68rpx;
+  font-size: 25rpx;
+  border-radius: 34rpx;
+}
+
+/* 进货记录列表 */
 .list {
   padding: 4rpx 0 calc(160rpx + env(safe-area-inset-bottom));
 }

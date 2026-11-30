@@ -622,6 +622,72 @@ export interface PurchaseResult {
   warnings?: Warn[]
 }
 
+// ---------- 对单拿货（/purchase-receipts/vendor-pickups） ----------
+export type VendorPickupStatus = 'unconfirmed' | 'confirmed' | 'all'
+
+/** 待对单拿货的订单行（按供应商聚合前的原始行）。 */
+export interface VendorPickupItem {
+  order_item_id: number
+  order_id: number
+  order_no: string
+  order_status: string
+  order_created_at: string
+  customer_id: number
+  customer_name: string
+  spu_id: number
+  spu_name: string
+  sku_id: number
+  sku_name: string
+  base_unit: string
+  quantity: string
+  unit_cost: string
+  amount: string
+  confirmed: boolean
+  purchase_receipt_id: number | null
+  purchase_receipt_version: number | null
+  purchase_receipt_item_id: number | null
+}
+
+/** 对单拿货分组：同一日期 + 同一供应商。 */
+export interface VendorPickupGroup {
+  date: string
+  vendor_id: number
+  vendor_name: string
+  total_count: number
+  unconfirmed_count: number
+  confirmed_count: number
+  total_amount: string
+  unconfirmed_amount: string
+  confirmed_amount: string
+  items: VendorPickupItem[]
+}
+
+/** 对单拿货列表（不分页，后端已按日期+供应商分组）。 */
+export interface VendorPickupList {
+  total_groups: number
+  total_items: number
+  unconfirmed_items: number
+  confirmed_items: number
+  total_amount: string
+  unconfirmed_amount: string
+  groups: VendorPickupGroup[]
+}
+
+/** 一键确认拿货入参：unit_cost 可覆盖该行实际进价。 */
+export interface BatchConfirmPickupItemPayload {
+  order_item_id: number
+  unit_cost?: string
+}
+
+/** 一键确认拿货结果。 */
+export interface BatchConfirmPickupsResult {
+  confirmed_count: number
+  skipped_count: number
+  total_amount: string
+  receipt_ids: number[]
+  vendor_balances: Record<string, string>
+}
+
 // ---------- 消息 ----------
 export interface Message {
   id: number
@@ -1374,6 +1440,7 @@ export interface PurchasePlanItem {
   item_key: string
   spu_id: number
   spu_name: string
+  stock_group?: string
   sku_id: number | null
   sku_name: string
   supply_mode: 'temp_pick' | 'self' | string
