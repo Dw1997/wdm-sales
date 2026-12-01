@@ -120,6 +120,14 @@
           <text class="hint">填写介绍人后，该客户首单送达完成将自动给介绍人发拉新券。</text>
         </view>
 
+        <view class="field">
+          <view class="switch-row">
+            <text class="field-label switch-label">开通线上支付</text>
+            <switch :checked="passOnlinePayEnabled" @change="onOnlinePayChange" />
+          </view>
+          <text class="hint">默认开启，关闭后仅可记账下单</text>
+        </view>
+
         <button class="btn-primary sheet-btn" :disabled="submitting" @tap="doPass">
           确认通过
         </button>
@@ -189,6 +197,7 @@ const passContactName = ref('')
 const passRegionId = ref<number | null>(null)
 const passRegionText = ref('')
 const passAddress = ref('')
+const passOnlinePayEnabled = ref(true)
 const regionPickerVisible = ref(false)
 const salesIndex = ref(0)
 const levelIndex = ref(0)
@@ -259,6 +268,7 @@ function openPass(c: Customer) {
   passRegionId.value = c.delivery_region_id ?? null
   passRegionText.value = [c.province, c.city, c.district, c.town].filter(Boolean).join(' / ')
   passAddress.value = c.detail_address || c.address || ''
+  passOnlinePayEnabled.value = c.online_pay_enabled ?? true
   const salesIdx = c.sales_id ? sales.value.findIndex((s) => s.id === c.sales_id) : -1
   salesIndex.value = salesIdx >= 0 ? salesIdx + 1 : 0
   let levelIdx = activeLevels.value.findIndex((l) => l.id === c.level_id)
@@ -288,6 +298,11 @@ function onReferrerChange(e: PickerEvent) {
   referrerIndex.value = Number(e.detail.value)
 }
 
+function onOnlinePayChange(e: Event) {
+  const detail = (e as unknown as { detail?: { value?: boolean } }).detail
+  passOnlinePayEnabled.value = Boolean(detail?.value)
+}
+
 function onSelectRegion(sel: RegionSelection) {
   passRegionId.value = sel.id
   passRegionText.value = sel.full_name
@@ -315,6 +330,7 @@ async function doPass() {
       delivery_region_id: passRegionId.value ?? undefined,
       detail_address: detail || undefined,
       address: !passRegionId.value && detail ? detail : undefined,
+      online_pay_enabled: passOnlinePayEnabled.value,
       referrer_customer_id: selectedReferrer
         ? selectedReferrer.id
         : c.referrer_customer_id
@@ -372,6 +388,14 @@ onShow(load)
 .rc-phone {
   color: #2563eb;
   text-decoration: underline;
+}
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.switch-label {
+  margin-bottom: 0;
 }
 .sheet-input {
   width: 100%;

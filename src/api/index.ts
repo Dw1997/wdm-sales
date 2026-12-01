@@ -279,6 +279,7 @@ export const customerApi = {
       address?: string
       detail_address?: string
       referrer_customer_id?: number | null
+      online_pay_enabled?: boolean
       reason?: string
     },
   ) => request<void>({ url: `/customers/${id}/audit`, method: 'POST', data: payload }),

@@ -230,6 +230,7 @@ export interface Customer {
   phone?: string | null
   wechat_bound: boolean
   wechat_bound_at?: string | null
+  online_pay_enabled?: boolean
   level_id?: number | null
   level_code?: string | null
   level_nickname?: string | null
