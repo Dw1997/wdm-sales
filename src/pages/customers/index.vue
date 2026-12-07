@@ -248,44 +248,32 @@
 
           <view v-if="isAdmin && salesOptions.length" class="fld">
             <text class="fld-label">归属销售</text>
-            <view class="chips">
-              <text class="chip" :class="{ on: !form.sales_id }" @tap="form.sales_id = 0">默认自己</text>
-              <text
-                v-for="s in salesOptions"
-                :key="s.id"
-                class="chip"
-                :class="{ on: form.sales_id === s.id }"
-                @tap="form.sales_id = form.sales_id === s.id ? 0 : s.id"
-              >{{ s.is_admin ? '管理员·' : '' }}{{ s.name }}</text>
-            </view>
+            <picker :range="salesPickerLabels" :value="salesPickerIndex" @change="onFormSalesChange">
+              <view class="fld-pick">
+                <text :class="form.sales_id ? 'pick-val' : 'pick-ph'">{{ salesPickerLabels[salesPickerIndex] }}</text>
+                <text class="pick-arrow">›</text>
+              </view>
+            </picker>
           </view>
 
           <view v-if="tags.length" class="fld">
             <text class="fld-label">客户标签</text>
-            <view class="chips">
-              <text class="chip" :class="{ on: !form.tag_id }" @tap="form.tag_id = 0">暂不填</text>
-              <text
-                v-for="t in tags"
-                :key="t.id"
-                class="chip"
-                :class="{ on: form.tag_id === t.id }"
-                @tap="form.tag_id = form.tag_id === t.id ? 0 : t.id"
-              >{{ t.name }}</text>
-            </view>
+            <picker :range="tagPickerLabels" :value="tagPickerIndex" @change="onTagChange">
+              <view class="fld-pick">
+                <text :class="form.tag_id ? 'pick-val' : 'pick-ph'">{{ tagPickerLabels[tagPickerIndex] }}</text>
+                <text class="pick-arrow">›</text>
+              </view>
+            </picker>
           </view>
 
           <view v-if="activeLevels.length" class="fld">
             <text class="fld-label">等级价格</text>
-            <view class="chips">
-              <text class="chip" :class="{ on: !form.level_id }" @tap="form.level_id = 0">默认售价</text>
-              <text
-                v-for="lv in activeLevels"
-                :key="lv.id"
-                class="chip"
-                :class="{ on: form.level_id === lv.id }"
-                @tap="form.level_id = form.level_id === lv.id ? 0 : lv.id"
-              >{{ lv.nickname }}</text>
-            </view>
+            <picker :range="levelPickerLabels" :value="levelPickerIndex" @change="onLevelChange">
+              <view class="fld-pick">
+                <text :class="form.level_id ? 'pick-val' : 'pick-ph'">{{ levelPickerLabels[levelPickerIndex] }}</text>
+                <text class="pick-arrow">›</text>
+              </view>
+            </picker>
           </view>
 
           <view v-if="referrerOptions.length" class="fld">
@@ -295,11 +283,22 @@
                 <text :class="form.referrer_customer_id ? 'pick-val' : 'pick-ph'">
                   {{ referrerLabels[referrerIndex] || '无介绍人' }}
                 </text>
+                <text class="pick-arrow">›</text>
               </view>
             </picker>
           </view>
 
-          <view class="fld-sec">收货地点与配送</view>
+          <view class="fld-sec-row">
+            <text class="fld-sec-title">收货地点与配送</text>
+            <view
+              class="loc-btn"
+              :class="{ disabled: locatingAddr }"
+              @tap="fillCurrentLocation"
+            >
+              <text class="loc-ico">📍</text>
+              <text>{{ locatingAddr ? '定位中...' : '获取当前位置' }}</text>
+            </view>
+          </view>
           <view class="fld">
             <text class="fld-label">收货地点</text>
             <view class="fld-pick" @tap="openRegionPicker">
@@ -317,42 +316,32 @@
           </view>
           <view class="fld">
             <text class="fld-label">默认配送</text>
-            <view class="chips">
-              <text
-                v-for="opt in deliveryModeOpts"
-                :key="opt.value"
-                class="chip"
-                :class="{ on: form.default_delivery_mode === opt.value }"
-                @tap="setDeliveryMode(opt.value)"
-              >{{ opt.label }}</text>
-            </view>
+            <picker :range="deliveryModeLabels" :value="deliveryModeIndex" @change="onDeliveryModeChange">
+              <view class="fld-pick">
+                <text class="pick-val">{{ deliveryModeLabels[deliveryModeIndex] }}</text>
+                <text class="pick-arrow">›</text>
+              </view>
+            </picker>
           </view>
           <view v-if="form.default_delivery_mode !== 'local'" class="fld">
             <text class="fld-label">默认物流线路</text>
             <view v-if="!form.delivery_region_id" class="fld-muted">请先选择收货地点，不设则按乡镇自动匹配</view>
             <view v-else-if="!matchedFreightLines.length" class="fld-muted">该收货地点暂无匹配的物流线路</view>
-            <view v-else class="chips">
-              <text class="chip" :class="{ on: !form.freight_line_id }" @tap="form.freight_line_id = 0">自动匹配</text>
-              <text
-                v-for="line in matchedFreightLines"
-                :key="line.id"
-                class="chip"
-                :class="{ on: form.freight_line_id === line.id }"
-                @tap="form.freight_line_id = form.freight_line_id === line.id ? 0 : line.id"
-              >{{ line.name }}</text>
-            </view>
+            <picker v-else :range="freightLinePickerLabels" :value="freightLinePickerIndex" @change="onFreightLineChange">
+              <view class="fld-pick">
+                <text :class="form.freight_line_id ? 'pick-val' : 'pick-ph'">{{ freightLinePickerLabels[freightLinePickerIndex] }}</text>
+                <text class="pick-arrow">›</text>
+              </view>
+            </picker>
           </view>
           <view v-if="form.default_delivery_mode !== 'local'" class="fld">
             <text class="fld-label">默认运费方式</text>
-            <view class="chips">
-              <text
-                v-for="opt in freightModeOpts"
-                :key="opt.value"
-                class="chip"
-                :class="{ on: form.default_freight_mode === opt.value }"
-                @tap="form.default_freight_mode = opt.value"
-              >{{ opt.label }}</text>
-            </view>
+            <picker :range="freightModeLabels" :value="freightModeIndex" @change="onFreightModeChange">
+              <view class="fld-pick">
+                <text class="pick-val">{{ freightModeLabels[freightModeIndex] }}</text>
+                <text class="pick-arrow">›</text>
+              </view>
+            </picker>
           </view>
 
           <view class="sheet-tip">
@@ -383,6 +372,7 @@ import type { CustomerLevel, CustomerTag } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { CUSTOMER_STATUS, DELIVERY_MODE, FREIGHT_MODE } from '@/utils/dict'
 import { formatMoney, toNum } from '@/utils/format'
+import { locateCurrentAddress, matchRegionNode } from '@/utils/location'
 import type {
   Customer,
   CustomerStatus,
@@ -539,30 +529,94 @@ function params(p: number) {
   }
 }
 
+let requestSeq = 0
+let prefetched: { seq: number; page: number; items: Customer[] } | null = null
+let prefetchPromise: { seq: number; page: number; promise: Promise<Customer[] | null> } | null = null
+
+function clearPrefetch() {
+  prefetched = null
+  prefetchPromise = null
+}
+
+function prefetchNext(seq: number, nextPage: number) {
+  if (noMore.value || seq !== requestSeq) return
+  if (prefetched && prefetched.seq === seq && prefetched.page === nextPage) return
+  if (prefetchPromise && prefetchPromise.seq === seq && prefetchPromise.page === nextPage) return
+
+  const p = customerApi
+    .list(params(nextPage))
+    .then((items) => {
+      if (seq === requestSeq) {
+        prefetched = { seq, page: nextPage, items }
+      }
+      return items
+    })
+    .catch(() => null)
+    .finally(() => {
+      if (prefetchPromise && prefetchPromise.seq === seq && prefetchPromise.page === nextPage) {
+        prefetchPromise = null
+      }
+    })
+  prefetchPromise = { seq, page: nextPage, promise: p }
+}
+
 async function reload() {
+  const seq = ++requestSeq
+  clearPrefetch()
   page.value = 1
   noMore.value = false
   loading.value = true
+  loadingMore.value = false
   try {
     const items = await customerApi.list(params(1))
+    if (seq !== requestSeq) return
     list.value = items
     noMore.value = items.length < PAGE_SIZE
+    if (!noMore.value) {
+      prefetchNext(seq, 2)
+    }
   } finally {
-    loading.value = false
+    if (seq === requestSeq) loading.value = false
   }
 }
 
 async function loadMore() {
   if (loading.value || loadingMore.value || noMore.value) return
-  loadingMore.value = true
-  try {
-    const next = page.value + 1
-    const items = await customerApi.list(params(next))
+  const seq = requestSeq
+  const next = page.value + 1
+
+  // 若预取缓存已就绪，零延迟直接拼入列表并继续预取再下一页
+  if (prefetched && prefetched.seq === seq && prefetched.page === next) {
+    const items = prefetched.items
+    prefetched = null
     list.value.push(...items)
     page.value = next
     noMore.value = items.length < PAGE_SIZE
+    if (!noMore.value) prefetchNext(seq, next + 1)
+    return
+  }
+
+  loadingMore.value = true
+  try {
+    let items: Customer[] | null = null
+    if (prefetchPromise && prefetchPromise.seq === seq && prefetchPromise.page === next) {
+      items = await prefetchPromise.promise
+      if (prefetched && prefetched.seq === seq && prefetched.page === next) {
+        prefetched = null
+      }
+    }
+    if (items === null) {
+      items = await customerApi.list(params(next))
+    }
+    if (seq !== requestSeq) return
+    list.value.push(...items)
+    page.value = next
+    noMore.value = items.length < PAGE_SIZE
+    if (!noMore.value) {
+      prefetchNext(seq, next + 1)
+    }
   } finally {
-    loadingMore.value = false
+    if (seq === requestSeq) loadingMore.value = false
   }
 }
 
@@ -601,17 +655,17 @@ function pickSort(v: string) {
 }
 function clearKeyword() {
   keyword.value = ''
-  reload()
 }
 function resetFilter() {
-  keyword.value = ''
   status.value = ''
   salesId.value = 0
   routeTemplateId.value = 0
   tripDay.value = ''
   orderBy.value = 'id'
   closeDropdown()
-  reload()
+  const hadKeyword = !!keyword.value
+  keyword.value = ''
+  if (!hadKeyword) reload()
 }
 
 function goDetail(id: number) {
@@ -668,6 +722,62 @@ function onReferrerChange(e: { detail: { value: number | string } }) {
   form.referrer_customer_id = idx > 0 ? (referrerOptions.value[idx - 1]?.id ?? 0) : 0
 }
 
+const salesPickerLabels = computed(() => [
+  '默认自己',
+  ...salesOptions.value.map((s) => `${s.is_admin ? '管理员·' : ''}${s.name}`),
+])
+const salesPickerIndex = computed(() => {
+  if (!form.sales_id) return 0
+  const idx = salesOptions.value.findIndex((s) => s.id === form.sales_id)
+  return idx >= 0 ? idx + 1 : 0
+})
+function onFormSalesChange(e: { detail: { value: number | string } }) {
+  const idx = Number(e.detail.value)
+  form.sales_id = idx > 0 ? (salesOptions.value[idx - 1]?.id ?? 0) : 0
+}
+
+const tagPickerLabels = computed(() => ['暂不填', ...tags.value.map((t) => t.name)])
+const tagPickerIndex = computed(() => {
+  if (!form.tag_id) return 0
+  const idx = tags.value.findIndex((t) => t.id === form.tag_id)
+  return idx >= 0 ? idx + 1 : 0
+})
+function onTagChange(e: { detail: { value: number | string } }) {
+  const idx = Number(e.detail.value)
+  form.tag_id = idx > 0 ? (tags.value[idx - 1]?.id ?? 0) : 0
+}
+
+const levelPickerLabels = computed(() => ['默认售价', ...activeLevels.value.map((lv) => lv.nickname)])
+const levelPickerIndex = computed(() => {
+  if (!form.level_id) return 0
+  const idx = activeLevels.value.findIndex((lv) => lv.id === form.level_id)
+  return idx >= 0 ? idx + 1 : 0
+})
+function onLevelChange(e: { detail: { value: number | string } }) {
+  const idx = Number(e.detail.value)
+  form.level_id = idx > 0 ? (activeLevels.value[idx - 1]?.id ?? 0) : 0
+}
+
+const deliveryModeLabels = deliveryModeOpts.map((opt) => opt.label)
+const deliveryModeIndex = computed(() => {
+  const idx = deliveryModeOpts.findIndex((opt) => opt.value === form.default_delivery_mode)
+  return idx >= 0 ? idx : 0
+})
+function onDeliveryModeChange(e: { detail: { value: number | string } }) {
+  const opt = deliveryModeOpts[Number(e.detail.value)]
+  if (opt) setDeliveryMode(opt.value)
+}
+
+const freightModeLabels = freightModeOpts.map((opt) => opt.label)
+const freightModeIndex = computed(() => {
+  const idx = freightModeOpts.findIndex((opt) => opt.value === form.default_freight_mode)
+  return idx >= 0 ? idx : 0
+})
+function onFreightModeChange(e: { detail: { value: number | string } }) {
+  const opt = freightModeOpts[Number(e.detail.value)]
+  if (opt) form.default_freight_mode = opt.value
+}
+
 const matchedFreightLines = computed(() => {
   if (!form.delivery_region_id) return []
   return freightLines.value.filter(
@@ -676,6 +786,20 @@ const matchedFreightLines = computed(() => {
       line.stops.some((stop) => stop.town_region_id === form.delivery_region_id),
   )
 })
+
+const freightLinePickerLabels = computed(() => [
+  '自动匹配',
+  ...matchedFreightLines.value.map((line) => line.name),
+])
+const freightLinePickerIndex = computed(() => {
+  if (!form.freight_line_id) return 0
+  const idx = matchedFreightLines.value.findIndex((line) => line.id === form.freight_line_id)
+  return idx >= 0 ? idx + 1 : 0
+})
+function onFreightLineChange(e: { detail: { value: number | string } }) {
+  const idx = Number(e.detail.value)
+  form.freight_line_id = idx > 0 ? (matchedFreightLines.value[idx - 1]?.id ?? 0) : 0
+}
 
 function setDeliveryMode(mode: DeliveryMode) {
   form.default_delivery_mode = mode
@@ -694,9 +818,40 @@ function clearDeliveryRegion() {
 
 /* ---------- 地区搜索与级联选择器 ---------- */
 const regionPickerVisible = ref(false)
+const locatingAddr = ref(false)
 
 function openRegionPicker() {
   regionPickerVisible.value = true
+}
+
+async function fillCurrentLocation() {
+  if (locatingAddr.value) return
+  locatingAddr.value = true
+  try {
+    const res = await locateCurrentAddress()
+    if (!res.formattedAddress && !res.detail) {
+      uni.showToast({ title: '已定位，但未解析出文字地址，请手动填写', icon: 'none' })
+      return
+    }
+    const matched = await matchRegionNode(res)
+    if (matched) {
+      onSelectRegion(matched)
+      form.detail_address = res.detail || res.formattedAddress
+      uni.showToast({ title: '已填入当前位置', icon: 'none' })
+    } else {
+      if (res.province) form.province = res.province
+      if (res.city) form.city = res.city
+      if (res.district) form.district = res.district
+      if (res.town) form.town = res.town
+      form.detail_address = res.formattedAddress || res.detail
+      uni.showToast({ title: '已填入详细地址，请手动确认收货地点', icon: 'none' })
+    }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '定位失败，请重试'
+    uni.showToast({ title: msg, icon: 'none' })
+  } finally {
+    locatingAddr.value = false
+  }
 }
 
 function onSelectRegion(sel: RegionSelection) {
@@ -726,6 +881,10 @@ function setBodyScrollLock(locked: boolean) {
 
 watch([createVisible, regionPickerVisible, activeDropdown], ([a, b, d]) => {
   setBodyScrollLock(a || b || !!d)
+})
+
+watch(keyword, (val, oldVal) => {
+  if (!val && oldVal) reload()
 })
 
 async function ensureCreateOptions() {
@@ -1143,26 +1302,6 @@ onReachBottom(() => {
   color: #2563eb;
 }
 
-/* 新建客户弹窗内的胶囊选择 */
-.chips {
-  flex: 1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10rpx;
-}
-.chip {
-  padding: 6rpx 18rpx;
-  border-radius: 24rpx;
-  background: #f1f4f9;
-  color: #5f6d82;
-  font-size: 22rpx;
-}
-.chip.on {
-  background: rgba(37, 99, 235, 0.1);
-  color: #2563eb;
-  font-weight: 600;
-}
-
 /* 汇总条 */
 .content {
   padding: 20rpx 24rpx 0;
@@ -1329,6 +1468,7 @@ onReachBottom(() => {
   line-height: 1.5;
   padding: 2rpx 8rpx;
   border-radius: 6rpx;
+  white-space: nowrap;
 }
 .badge-level {
   background: rgba(37, 99, 235, 0.08);
@@ -1398,6 +1538,7 @@ onReachBottom(() => {
 }
 .meta-item {
   color: #9aa4b2;
+  white-space: nowrap;
 }
 .row-acts {
   flex: none;
@@ -1555,13 +1696,39 @@ onReachBottom(() => {
   flex: 1;
   min-width: 0;
 }
-.fld-sec {
+.fld-sec-row {
   margin: 26rpx 0 16rpx;
   padding-top: 18rpx;
   border-top: 1rpx dashed #e8ecf2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+.fld-sec-title {
   font-size: 24rpx;
   font-weight: 700;
   color: #374151;
+}
+.loc-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 8rpx 18rpx;
+  border-radius: 26rpx;
+  background: rgba(37, 99, 235, 0.08);
+  border: 2rpx solid rgba(37, 99, 235, 0.22);
+  color: $uni-color-primary;
+  font-size: 22rpx;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.loc-btn.disabled {
+  opacity: 0.55;
+}
+.loc-ico {
+  font-size: 22rpx;
 }
 .fld-pick {
   width: 100%;

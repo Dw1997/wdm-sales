@@ -119,16 +119,14 @@
             <text class="lb">负责人</text>
             <text class="ls">管理员或销售</text>
           </view>
-          <picker mode="selector" :range="ownerLabels" :value="ownerIndex" @change="onOwnerChange">
-            <view class="owner">
-              <view class="av">{{ ownerName.slice(0, 1) }}</view>
-              <view class="owner-nm">
-                <text class="on-t">{{ ownerName || '请选择' }}</text>
-                <text class="on-s">{{ ownerHint }}</text>
-              </view>
-              <text class="chev">›</text>
+          <view class="owner" @tap="pickOwner">
+            <view class="av">{{ ownerName.slice(0, 1) }}</view>
+            <view class="owner-nm">
+              <text class="on-t">{{ ownerName || '请选择' }}</text>
+              <text class="on-s">{{ ownerHint }}</text>
             </view>
-          </picker>
+            <text class="chev">›</text>
+          </view>
         </view>
 
         <!-- 5 本趟预览 -->
@@ -226,7 +224,7 @@
 
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
+import { onLoad, onUnload } from '@dcloudio/uni-app'
 import { customerApi, deliveryApi, regionApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { cnDate, formatMoney, ymd } from '@/utils/format'
@@ -316,7 +314,6 @@ const routeHint = computed(() =>
 )
 
 const ownerLabels = computed(() => owners.value.map((o) => `${o.name}${o.is_admin ? '（管理员）' : ''}`))
-const ownerIndex = computed(() => Math.max(owners.value.findIndex((o) => o.id === ownerId.value), 0))
 const ownerName = computed(() => owners.value.find((o) => o.id === ownerId.value)?.name || '')
 const ownerHint = computed(() => {
   if (templateId.value !== null && pickedTemplate.value && ownerId.value === pickedTemplate.value.default_owner_id) {
@@ -440,10 +437,18 @@ function onPickDate(e: { detail: { value: string } }) {
   date.value = e.detail.value
 }
 
-function onOwnerChange(e: { detail: { value: number | string } }) {
-  const idx = Number(e.detail.value)
-  const owner = owners.value[idx]
-  if (owner) ownerId.value = owner.id
+function pickOwner() {
+  if (!owners.value.length) {
+    uni.showToast({ title: '暂无可选负责人', icon: 'none' })
+    return
+  }
+  uni.showActionSheet({
+    itemList: ownerLabels.value,
+    success: ({ tapIndex }) => {
+      const owner = owners.value[tapIndex]
+      if (owner) ownerId.value = owner.id
+    },
+  })
 }
 
 /** 选路线：带出地点（全部勾选）、默认负责人、下一次发车日期。 */
@@ -760,6 +765,14 @@ onLoad(async (opts) => {
   }
 
   loading.value = false
+})
+
+onUnload(() => {
+  if (draftTimer) {
+    clearTimeout(draftTimer)
+    draftTimer = undefined
+  }
+  draftSeq++
 })
 
 async function save() {

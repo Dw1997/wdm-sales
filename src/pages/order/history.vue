@@ -35,7 +35,8 @@
         <text class="range" :class="{ on: rangeDays > 0 }" @tap="toggleRange">
           📅 {{ rangeLabel }}
         </text>
-        <text class="sums"><text class="num">{{ list.length }}</text> 单 · 合计 <text class="num">{{ formatMoney(totalAmount) }}</text></text>
+        <text v-if="loading && !list.length" class="sums">加载中...</text>
+        <text v-else class="sums"><text class="num">{{ list.length }}</text> 单 · 合计 <text class="num">{{ formatMoney(totalAmount) }}</text></text>
       </view>
     </view>
 
@@ -91,7 +92,7 @@ import { formatDate, formatMoney, formatQty, toNum } from '@/utils/format'
 import type { Order } from '@/types'
 
 const list = ref<Order[]>([])
-const loading = ref(false)
+const loading = ref(true)
 const loadingMore = ref(false)
 const noMore = ref(false)
 const page = ref(1)

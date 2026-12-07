@@ -8,16 +8,48 @@
     </view>
 
     <block v-else>
-      <!-- 顶部筛选区 -->
-      <view class="filter-panel">
+      <!-- 顶部蓝底 + 一体化总览卡 -->
+      <view class="hero-header">
+        <view v-if="plan" class="summary-card">
+          <view class="summary-top">
+            <view class="summary-main">
+              <text class="summary-label">预估拿货金额</text>
+              <text class="summary-amount">{{ formatMoney(plan.summary.estimated_amount) }}</text>
+            </view>
+            <view class="progress-pill">已拿 {{ checkedCount }}/{{ plan.summary.item_count }}</view>
+          </view>
+
+          <view class="progress-track">
+            <view class="progress-fill" :style="{ width: checkedPercent + '%' }"></view>
+          </view>
+
+          <view class="summary-metrics">
+            <view class="metric-cell">
+              <text class="metric-num">{{ plan.summary.supplier_count }}</text>
+              <text class="metric-label">供应商</text>
+            </view>
+            <view class="metric-cell">
+              <text class="metric-num">{{ plan.summary.item_count }}</text>
+              <text class="metric-label">商品项数</text>
+            </view>
+            <view class="metric-cell">
+              <text class="metric-num">{{ plan.summary.order_count }}</text>
+              <text class="metric-label">关联订单</text>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 规整的圆角筛选卡 -->
+      <view class="filter-card">
         <view class="mode-row">
-          <text
+          <view
             v-for="m in modeOpts"
             :key="m.value"
             class="mode-pill"
             :class="{ on: scopeMode === m.value }"
             @tap="onModeChange(m.value)"
-          >{{ m.label }}</text>
+          >{{ m.label }}</view>
         </view>
 
         <view v-if="scopeMode === 'route_trip'" class="picker-row">
@@ -61,33 +93,16 @@
         </view>
 
         <view class="switch-row">
-          <text class="switch-text">含自营缺口商品</text>
+          <view class="switch-info">
+            <text class="switch-text">含自营缺口商品</text>
+            <text class="switch-desc">开启后同时展示库存不足的自营商品</text>
+          </view>
           <switch
             :checked="includeSelfShortage"
             color="#2563eb"
             style="transform: scale(0.8)"
             @change="onToggleSelf"
           />
-        </view>
-      </view>
-
-      <!-- 汇总条 -->
-      <view v-if="plan" class="summary-strip">
-        <view class="sum-cell">
-          <text class="sum-num">{{ plan.summary.supplier_count }}</text>
-          <text class="sum-lbl">供应商</text>
-        </view>
-        <view class="sum-cell">
-          <text class="sum-num">{{ checkedCount }}/{{ plan.summary.item_count }}</text>
-          <text class="sum-lbl">已拿/项数</text>
-        </view>
-        <view class="sum-cell">
-          <text class="sum-num">{{ plan.summary.order_count }}</text>
-          <text class="sum-lbl">关联订单</text>
-        </view>
-        <view class="sum-cell">
-          <text class="sum-num sum-money">{{ formatMoney(plan.summary.estimated_amount) }}</text>
-          <text class="sum-lbl">预估拿货</text>
         </view>
       </view>
 
@@ -187,13 +202,15 @@
           </view>
         </block>
 
-        <empty-state
-          v-else-if="!loading"
-          icon="📝"
-          :text="emptyTip"
-          action="刷新清单"
-          @action="loadPreview"
-        />
+        <view v-else-if="!loading" class="empty-card">
+          <empty-state
+            icon="📝"
+            :text="emptyTip"
+            action="刷新清单"
+            padding="48rpx 16rpx"
+            @action="loadPreview"
+          />
+        </view>
       </view>
 
       <!-- 底部生成草稿入库单操作栏（仅存在可建单行时显示） -->
@@ -443,6 +460,12 @@ const checkedCount = computed(() => {
   return cnt
 })
 
+const checkedPercent = computed(() => {
+  const total = plan.value?.summary.item_count || 0
+  if (!total) return 0
+  return Math.min(100, Math.round((checkedCount.value / total) * 100))
+})
+
 function isExpanded(key: string): boolean {
   return Boolean(expandedMap[key])
 }
@@ -675,7 +698,7 @@ onPullDownRefresh(() => {
 <style lang="scss" scoped>
 .plan-page {
   min-height: 100vh;
-  background: #f5f5f7;
+  background: #f4f6fa;
   padding-bottom: 140rpx;
 }
 
@@ -691,29 +714,133 @@ onPullDownRefresh(() => {
 .no-auth-desc { font-size: 26rpx; color: #6b7280; margin-bottom: 40rpx; }
 .no-auth-btn { width: 280rpx; }
 
-.filter-panel {
+.hero-header {
+  background: linear-gradient(180deg, #2563eb 0%, #3b82f6 100%);
+  padding: 12rpx 24rpx 56rpx;
+  border-radius: 0 0 36rpx 36rpx;
+}
+
+.summary-card {
+  background: rgba(255, 255, 255, 0.14);
+  border: 1rpx solid rgba(255, 255, 255, 0.2);
+  border-radius: 20rpx;
+  padding: 24rpx 26rpx 22rpx;
+  color: #ffffff;
+}
+
+.summary-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.summary-main {
+  flex: 1;
+  min-width: 0;
+}
+.summary-label {
+  display: block;
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.84);
+}
+.summary-amount {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 46rpx;
+  font-weight: 700;
+  letter-spacing: 0.5rpx;
+  font-variant-numeric: tabular-nums;
+}
+.progress-pill {
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 999rpx;
+  padding: 8rpx 18rpx;
+  font-size: 22rpx;
+  font-weight: 600;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-track {
+  margin-top: 18rpx;
+  height: 8rpx;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999rpx;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: #fde68a;
+  border-radius: 999rpx;
+  transition: width 0.25s ease;
+}
+
+.summary-metrics {
+  margin-top: 20rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx solid rgba(255, 255, 255, 0.16);
+  display: flex;
+}
+.metric-cell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+}
+.metric-cell + .metric-cell::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12%;
+  bottom: 12%;
+  width: 1rpx;
+  background: rgba(255, 255, 255, 0.16);
+}
+.metric-num {
+  font-size: 30rpx;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.metric-label {
+  font-size: 21rpx;
+  color: rgba(255, 255, 255, 0.8);
+  margin-top: 4rpx;
+}
+
+.filter-card {
+  position: relative;
+  z-index: 2;
+  margin: -34rpx 24rpx 0;
   background: #ffffff;
-  padding: 20rpx 24rpx;
-  border-bottom: 1rpx solid #eef0f4;
+  border-radius: 20rpx;
+  padding: 20rpx 22rpx;
+  box-shadow: 0 8rpx 24rpx rgba(15, 23, 42, 0.06);
 }
 
 .mode-row {
   display: flex;
-  gap: 14rpx;
-  flex-wrap: wrap;
+  gap: 6rpx;
+  background: #f1f5f9;
+  padding: 6rpx;
+  border-radius: 14rpx;
 }
 
 .mode-pill {
-  font-size: 25rpx;
-  padding: 10rpx 22rpx;
-  border-radius: 999rpx;
-  background: #f3f4f6;
-  color: #4b5563;
+  flex: 1;
+  text-align: center;
+  font-size: 24rpx;
+  padding: 13rpx 0;
+  border-radius: 10rpx;
+  color: #475569;
+  white-space: nowrap;
 }
 .mode-pill.on {
   background: #2563eb;
   color: #ffffff;
   font-weight: 600;
+  box-shadow: 0 4rpx 10rpx rgba(37, 99, 235, 0.22);
 }
 
 .picker-row {
@@ -724,40 +851,48 @@ onPullDownRefresh(() => {
   align-items: center;
   justify-content: space-between;
   background: #f8fafc;
-  border: 1rpx solid #e5e7eb;
+  border: 1rpx solid #e2e8f0;
   border-radius: 12rpx;
   padding: 16rpx 20rpx;
 }
-.picker-label { font-size: 26rpx; color: #6b7280; }
-.picker-val { flex: 1; text-align: right; font-size: 26rpx; color: #111827; font-weight: 500; margin: 0 12rpx; }
-.picker-arrow { font-size: 30rpx; color: #9ca3af; }
+.picker-label { font-size: 25rpx; color: #64748b; }
+.picker-val { flex: 1; text-align: right; font-size: 25rpx; color: #0f172a; font-weight: 500; margin: 0 12rpx; }
+.picker-arrow { font-size: 30rpx; color: #94a3b8; }
 
 .switch-row {
-  margin-top: 14rpx;
+  margin-top: 18rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid #f1f5f9;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16rpx;
 }
-.switch-text { font-size: 26rpx; color: #374151; }
-
-.summary-strip {
-  display: flex;
-  background: #1e293b;
-  color: #ffffff;
-  padding: 20rpx 16rpx;
-}
-.sum-cell {
+.switch-info {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  min-width: 0;
 }
-.sum-num { font-size: 30rpx; font-weight: 700; }
-.sum-money { color: #fbbf24; }
-.sum-lbl { font-size: 22rpx; color: #cbd5e1; margin-top: 4rpx; }
+.switch-text {
+  display: block;
+  font-size: 26rpx;
+  font-weight: 500;
+  color: #1e293b;
+}
+.switch-desc {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 21rpx;
+  color: #94a3b8;
+}
 
 .list-wrap {
   padding: 20rpx 24rpx;
+}
+.empty-card {
+  background: #ffffff;
+  border-radius: 20rpx;
+  box-shadow: 0 6rpx 20rpx rgba(15, 23, 42, 0.04);
+  padding: 24rpx 20rpx 32rpx;
 }
 .page-loading {
   text-align: center;
@@ -768,10 +903,10 @@ onPullDownRefresh(() => {
 
 .vendor-card {
   background: #ffffff;
-  border-radius: 16rpx;
+  border-radius: 20rpx;
   margin-bottom: 22rpx;
   overflow: hidden;
-  box-shadow: 0 4rpx 14rpx rgba(15, 23, 42, 0.05);
+  box-shadow: 0 6rpx 20rpx rgba(15, 23, 42, 0.05);
 }
 
 .vc-head {
@@ -862,7 +997,7 @@ onPullDownRefresh(() => {
   gap: 16rpx;
 }
 .item-name { font-size: 29rpx; font-weight: 600; color: #111827; flex: 1; }
-.item-qty { font-size: 30rpx; font-weight: 700; color: #2563eb; white-space: nowrap; }
+.item-qty { font-size: 30rpx; font-weight: 700; color: #2563eb; white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .item-mid {
   display: flex;

@@ -1,6 +1,10 @@
 <template>
   <view class="detail-page">
     <scroll-view scroll-y class="content">
+      <view v-if="!initialLoaded && !customer" class="page-loading">
+        <text>加载中...</text>
+      </view>
+      <block v-else>
       <view v-if="customer" class="hero">
         <view class="hero-top">
           <view class="hero-name">
@@ -11,27 +15,29 @@
               <text v-if="customerTypeLabel" class="htag">{{ customerTypeLabel }}</text>
             </view>
           </view>
-          <view v-if="customer.phone" class="hero-call" @tap="callPhone">📞</view>
+          <view v-if="customer.phone" class="hero-call" @tap="callPhone">
+            <image :src="DETAIL_ICONS.heroPhone" class="hero-call-img" mode="aspectFit" />
+          </view>
         </view>
         <view class="hero-rows">
           <view class="hero-row">
-            <text class="pin">📍</text>
+            <image :src="DETAIL_ICONS.pinMap" class="pin-img" mode="aspectFit" />
             <text class="hv">{{ location || '未设送货地点' }}</text>
             <text class="sep">|</text>
             <text class="hv">{{ deliveryModeLabel }}</text>
           </view>
           <view v-if="customer.contact_name || customer.phone" class="hero-row">
-            <text class="pin">👤</text>
+            <image :src="DETAIL_ICONS.pinUser" class="pin-img" mode="aspectFit" />
             <text class="hv">{{ customer.contact_name || '—' }}</text>
             <text v-if="customer.phone" class="hv strong phone-link" @tap="callPhone">{{ formatPhone(customer.phone) }}</text>
           </view>
           <view v-if="customer.sales_name" class="hero-row">
-            <text class="pin">🏷</text>
+            <image :src="DETAIL_ICONS.pinTag" class="pin-img" mode="aspectFit" />
             <text class="hv">归属 {{ customer.sales_name }}</text>
             <text v-if="customer.wechat_bound" class="hv">· 已绑微信</text>
           </view>
           <view v-if="customer.referrer_customer_name" class="hero-row">
-            <text class="pin">🎁</text>
+            <image :src="DETAIL_ICONS.pinGift" class="pin-img" mode="aspectFit" />
             <text class="hv">介绍人：{{ customer.referrer_customer_name }}（首单送达自动发拉新券）</text>
           </view>
         </view>
@@ -39,23 +45,33 @@
 
       <view v-if="customer" class="acts">
         <view class="act primary" @tap="goOrderCreate">
-          <text class="act-ico">🛒</text>
+          <view class="act-ico ai-blue">
+            <image :src="DETAIL_ICONS.cart" class="act-ico-img" mode="aspectFit" />
+          </view>
           <text class="act-label">录单</text>
         </view>
         <view class="act" @tap="callPhone">
-          <text class="act-ico">📞</text>
+          <view class="act-ico ai-green">
+            <image :src="DETAIL_ICONS.phone" class="act-ico-img" mode="aspectFit" />
+          </view>
           <text class="act-label">打电话</text>
         </view>
         <view class="act" @tap="goPriceQuery">
-          <text class="act-ico">🏷️</text>
+          <view class="act-ico ai-orange">
+            <image :src="DETAIL_ICONS.tag" class="act-ico-img" mode="aspectFit" />
+          </view>
           <text class="act-label">查价</text>
         </view>
         <view class="act" @tap="goPrices">
-          <text class="act-ico">💴</text>
+          <view class="act-ico ai-amber">
+            <image :src="DETAIL_ICONS.yen" class="act-ico-img" mode="aspectFit" />
+          </view>
           <text class="act-label">专属价</text>
         </view>
         <view class="act" @tap="goOrderHistory">
-          <text class="act-ico">📋</text>
+          <view class="act-ico ai-indigo">
+            <image :src="DETAIL_ICONS.orders" class="act-ico-img" mode="aspectFit" />
+          </view>
           <text class="act-label">订单</text>
         </view>
       </view>
@@ -128,7 +144,7 @@
         </view>
         <view v-for="f in frequentSkus" :key="f.sku_id" class="freq">
           <view class="freq-tx">
-            <text class="freq-name">{{ f.spu_name }} <text class="freq-spec">/ {{ f.sku_spec }}</text></text>
+            <text class="freq-name">{{ f.spu_name }} <text v-if="f.sku_spec" class="freq-spec">/ {{ f.sku_spec }}</text></text>
             <text class="freq-sub">买过 {{ f.order_count }} 次 · 上次 {{ formatQty(f.last_quantity) }}{{ f.unit }}</text>
           </view>
           <view class="freq-price">
@@ -320,6 +336,7 @@
       </view>
 
       <view class="bottom-space" />
+      </block>
     </scroll-view>
     <RegionPickerSheet v-model:visible="regionPickerVisible" @select="onSelectRegion" />
   </view>
@@ -328,6 +345,20 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import { svgIcon } from '@/utils/icons'
+
+const DETAIL_ICONS = {
+  heroPhone: svgIcon('phone', '#ffffff'),
+  pinMap: svgIcon('mapPin', 'rgba(255,255,255,0.85)'),
+  pinUser: svgIcon('user', 'rgba(255,255,255,0.85)'),
+  pinTag: svgIcon('tag', 'rgba(255,255,255,0.85)'),
+  pinGift: svgIcon('gift', 'rgba(255,255,255,0.85)'),
+  cart: svgIcon('cart', '#2563eb'),
+  phone: svgIcon('phone', '#059669'),
+  tag: svgIcon('tag', '#ea580c'),
+  yen: svgIcon('yen', '#d97706'),
+  orders: svgIcon('clipboard', '#4f46e5'),
+}
 import EmptyState from '@/components/EmptyState.vue'
 import RegionPickerSheet from '@/components/RegionPickerSheet.vue'
 import { couponApi, customerApi, customerLevelApi, customerTagApi, financeApi, orderApi, priceApi, skuApi } from '@/api'
@@ -348,6 +379,7 @@ const undeliveredTotal = ref(0)
 const recentPayments = ref<PaymentRecordItem[]>([])
 const frequentSkus = ref<FrequentSku[]>([])
 const coupons = ref<AvailableCoupon[]>([])
+const initialLoaded = ref(false)
 
 const editing = ref(false)
 const regionPickerVisible = ref(false)
@@ -408,28 +440,35 @@ const couponCount = computed(() => coupons.value.length)
 const couponTotalAmount = computed(() => coupons.value.reduce((sum, c) => sum + toNum(c.amount), 0))
 
 async function load() {
-  if (!customerId.value) return
-  const id = customerId.value
-  const [detailRes, accountRes, couponRes, undeliveredRes, recentRes, paymentRes, freqRes] =
-    await Promise.allSettled([
-      customerApi.get(id),
-      customerApi.account(id),
-      couponApi.customerAvailable(id),
-      orderApi.list({ customer_id: id, status: 'pending_approval,pending,delivering', page: 1, page_size: 10 }),
-      orderApi.list({ customer_id: id, page: 1, page_size: 5 }),
-      financeApi.payments({ customer_id: id, page: 1, page_size: 5 }),
-      customerApi.frequentSkus(id, 6),
-    ])
-  if (detailRes.status === 'fulfilled') customer.value = detailRes.value
-  if (accountRes.status === 'fulfilled') account.value = accountRes.value
-  if (couponRes.status === 'fulfilled') coupons.value = couponRes.value.items || []
-  if (undeliveredRes.status === 'fulfilled') {
-    undeliveredOrders.value = undeliveredRes.value.items || []
-    undeliveredTotal.value = undeliveredRes.value.total || 0
+  if (!customerId.value) {
+    initialLoaded.value = true
+    return
   }
-  if (recentRes.status === 'fulfilled') recentOrders.value = recentRes.value.items || []
-  if (paymentRes.status === 'fulfilled') recentPayments.value = paymentRes.value.items || []
-  if (freqRes.status === 'fulfilled') frequentSkus.value = freqRes.value
+  const id = customerId.value
+  try {
+    const [detailRes, accountRes, couponRes, undeliveredRes, recentRes, paymentRes, freqRes] =
+      await Promise.allSettled([
+        customerApi.get(id),
+        customerApi.account(id),
+        couponApi.customerAvailable(id),
+        orderApi.list({ customer_id: id, status: 'pending_approval,pending,delivering', page: 1, page_size: 10 }),
+        orderApi.list({ customer_id: id, page: 1, page_size: 5 }),
+        financeApi.payments({ customer_id: id, page: 1, page_size: 5 }),
+        customerApi.frequentSkus(id, 6),
+      ])
+    if (detailRes.status === 'fulfilled') customer.value = detailRes.value
+    if (accountRes.status === 'fulfilled') account.value = accountRes.value
+    if (couponRes.status === 'fulfilled') coupons.value = couponRes.value.items || []
+    if (undeliveredRes.status === 'fulfilled') {
+      undeliveredOrders.value = undeliveredRes.value.items || []
+      undeliveredTotal.value = undeliveredRes.value.total || 0
+    }
+    if (recentRes.status === 'fulfilled') recentOrders.value = recentRes.value.items || []
+    if (paymentRes.status === 'fulfilled') recentPayments.value = paymentRes.value.items || []
+    if (freqRes.status === 'fulfilled') frequentSkus.value = freqRes.value
+  } finally {
+    initialLoaded.value = true
+  }
 }
 
 /** 已取消/已驳回的订单不再展示付款状态。 */
@@ -596,6 +635,21 @@ onLoad((opts: any) => {
   height: 100vh;
 }
 
+/* #ifdef H5 */
+.detail-page { height: calc(100vh - 44px); min-height: calc(100vh - 44px); overflow: hidden; }
+.content { height: 100%; }
+/* #endif */
+
+.page-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 60vh;
+  font-size: 24rpx;
+  color: #9aa6b6;
+}
+
 /* 头卡 */
 .hero {
   background: linear-gradient(140deg, #1e3a8a, #2563eb 62%, #3b82f6);
@@ -641,7 +695,10 @@ onLoad((opts: any) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 30rpx;
+}
+.hero-call-img {
+  width: 36rpx;
+  height: 36rpx;
 }
 .hero-rows {
   margin-top: 18rpx;
@@ -656,8 +713,10 @@ onLoad((opts: any) => {
   font-size: 23rpx;
   color: rgba(255, 255, 255, 0.78);
 }
-.hero-row .pin {
-  font-size: 22rpx;
+.hero-row .pin-img {
+  width: 26rpx;
+  height: 26rpx;
+  flex-shrink: 0;
 }
 .hero-row .hv {
   color: rgba(255, 255, 255, 0.9);
@@ -704,10 +763,18 @@ onLoad((opts: any) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 30rpx;
 }
+.act-ico-img {
+  width: 36rpx;
+  height: 36rpx;
+}
+.ai-blue { background: #eff6ff; }
+.ai-green { background: #ecfdf5; }
+.ai-orange { background: #fff7ed; }
+.ai-amber { background: #fffbeb; }
+.ai-indigo { background: #eef2ff; }
 .act.primary .act-ico {
-  background: #eaf2ff;
+  background: #eff6ff;
 }
 .act-label {
   font-size: 21rpx;

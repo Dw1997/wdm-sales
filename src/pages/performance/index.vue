@@ -54,7 +54,8 @@
             <view class="rank-info">
               <view class="rank-header">
                 <text class="rank-name">{{ r.sales_name }}</text>
-                <text v-if="r.sales_id === auth.user?.id" class="me-tag">我</text>
+                <text v-if="r.is_store || r.sales_id === 0" class="store-tag">自营</text>
+                <text v-else-if="r.sales_id === auth.user?.id" class="me-tag">我</text>
                 <text class="rank-arrow">›</text>
               </view>
               <view class="rank-bar">
@@ -64,8 +65,10 @@
                 <text class="rank-stat">销售额 {{ formatMoney(r.gmv) }}</text>
                 <text class="rank-divider">·</text>
                 <text class="rank-stat">{{ r.order_count }} 单</text>
-                <text class="rank-divider">·</text>
-                <text class="rank-stat text-warning">提成 {{ formatMoney(r.estimated_commission) }}</text>
+                <template v-if="!(r.is_store || r.sales_id === 0)">
+                  <text class="rank-divider">·</text>
+                  <text class="rank-stat text-warning">提成 {{ formatMoney(r.estimated_commission) }}</text>
+                </template>
               </view>
             </view>
           </view>
@@ -78,7 +81,9 @@
         <view class="section-title">最近提成</view>
         <view v-if="recentCommissions.length">
           <view v-for="c in recentCommissions" :key="c.order_id" class="commission-item" @tap="goOrderDetail(c.order_id)">
-            <view class="commission-icon">💰</view>
+            <view class="commission-icon">
+              <image :src="COMMISSION_ICON" class="commission-icon-img" mode="aspectFit" />
+            </view>
             <view class="commission-info">
               <text class="commission-customer">{{ c.customer_name }}</text>
               <text class="commission-order">{{ c.order_no }} · {{ formatDate(c.order_date, 'YYYY-MM-DD') }} · {{ formatMoney(c.order_amount) }}</text>
@@ -103,9 +108,12 @@ import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
 import { salesApi } from '@/api'
 import { formatMoney, formatDate, toNum } from '@/utils/format'
+import { svgIcon } from '@/utils/icons'
 import { COMMISSION_STATUS } from '@/utils/dict'
 import type { SalesPerformance, SalesRanking, SalesRankingItem, RecentCommission, Money } from '@/types'
 import dayjs from 'dayjs'
+
+const COMMISSION_ICON = svgIcon('yen', '#ea580c')
 
 const auth = useAuthStore()
 const period = ref('30')
@@ -388,6 +396,13 @@ onShow(load)
   border-radius: 4rpx;
   font-size: 20rpx;
 }
+.store-tag {
+  background: #fef3c7;
+  color: #b45309;
+  padding: 0 10rpx;
+  border-radius: 6rpx;
+  font-size: 20rpx;
+}
 .rank-arrow {
   margin-left: auto;
   font-size: 36rpx;
@@ -425,15 +440,18 @@ onShow(load)
   &:last-child { border-bottom: none; }
 }
 .commission-icon {
-  width: 56rpx;
-  height: 56rpx;
-  border-radius: 12rpx;
-  background: rgba(234, 88, 12, 0.1);
+  width: 60rpx;
+  height: 60rpx;
+  border-radius: 16rpx;
+  background: #fff7ed;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28rpx;
   flex-shrink: 0;
+}
+.commission-icon-img {
+  width: 34rpx;
+  height: 34rpx;
 }
 .commission-info {
   flex: 1;

@@ -64,7 +64,7 @@
           <view v-for="it in order.items" :key="it.id" class="item">
             <view class="item-tx">
               <text class="item-name">{{ it.spu_name }}</text>
-              <text class="item-spec">{{ it.sku_spec }} · {{ it.unit }}</text>
+              <text class="item-spec">{{ [it.sku_spec, it.unit].filter(Boolean).join(' · ') }}</text>
               <text v-if="auth.isAdmin && it.commission_amount != null" class="item-comm">
                 提成 {{ formatMoney(it.commission_amount) }}<template v-if="it.commission_rate != null">（{{ formatRate(it.commission_rate) }}）</template>
               </text>

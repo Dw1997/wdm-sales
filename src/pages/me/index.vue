@@ -24,42 +24,48 @@
 
       <view v-if="auth.isAdmin" class="quick-stats">
         <view class="stat-item">
-          <text class="stat-value" :class="{ 'stat-danger': arOwed }">{{ formatMoney(adminMoney?.ar_total) }}</text>
+          <text class="stat-value" :class="{ 'stat-danger': arOwed }">{{ adminMoney ? formatMoney(adminMoney.ar_total) : '—' }}</text>
           <text class="stat-label">客户欠额</text>
         </view>
         <view class="stat-item">
-          <text class="stat-value">{{ formatMoney(adminMoney?.ap_total) }}</text>
+          <text class="stat-value">{{ adminMoney ? formatMoney(adminMoney.ap_total) : '—' }}</text>
           <text class="stat-label">欠供应商</text>
         </view>
       </view>
       <view v-else class="quick-stats" @tap="goPerformance">
         <view class="stat-item">
-          <text class="stat-value">{{ salesToday?.order_count ?? 0 }} 单</text>
+          <text class="stat-value">{{ salesToday ? `${salesToday.order_count ?? 0} 单` : '—' }}</text>
           <text class="stat-label">今日订单</text>
         </view>
         <view class="stat-item">
-          <text class="stat-value">{{ formatMoney(salesToday?.gmv) }}</text>
+          <text class="stat-value">{{ salesToday ? formatMoney(salesToday.gmv) : '—' }}</text>
           <text class="stat-label">今日金额</text>
         </view>
         <view class="stat-item">
-          <text class="stat-value stat-primary">{{ formatMoney(salesToday?.estimated_commission) }}</text>
+          <text class="stat-value stat-primary">{{ salesToday ? formatMoney(salesToday.estimated_commission) : '—' }}</text>
           <text class="stat-label">今日预计提成</text>
         </view>
       </view>
 
       <view class="menu-section">
         <view class="menu-item" @tap="goPerformance">
-          <text class="menu-icon">📊</text>
+          <view class="menu-icon-wrap icon-blue">
+            <image :src="MENU_ICONS.performance" class="menu-icon-img" mode="aspectFit" />
+          </view>
           <text class="menu-label">业绩中心</text>
           <text class="menu-arrow">›</text>
         </view>
         <view class="menu-item" @tap="goPromotion">
-          <text class="menu-icon">📣</text>
+          <view class="menu-icon-wrap icon-orange">
+            <image :src="MENU_ICONS.promotion" class="menu-icon-img" mode="aspectFit" />
+          </view>
           <text class="menu-label">拓客推广</text>
           <text class="menu-arrow">›</text>
         </view>
         <view class="menu-item" @tap="goMessages">
-          <text class="menu-icon">🔔</text>
+          <view class="menu-icon-wrap icon-red">
+            <image :src="MENU_ICONS.messages" class="menu-icon-img" mode="aspectFit" />
+          </view>
           <text class="menu-label">消息通知</text>
           <text v-if="unreadCount" class="menu-badge">{{ unreadCount }}</text>
           <text class="menu-arrow">›</text>
@@ -69,17 +75,23 @@
       <view v-if="auth.isAdmin" class="menu-section">
         <view class="menu-section-title">采购进货</view>
         <view class="menu-item" @tap="goPurchasePlan">
-          <text class="menu-icon">📝</text>
+          <view class="menu-icon-wrap icon-indigo">
+            <image :src="MENU_ICONS.purchasePlan" class="menu-icon-img" mode="aspectFit" />
+          </view>
           <text class="menu-label">采购清单</text>
           <text class="menu-arrow">›</text>
         </view>
         <view class="menu-item" @tap="goPurchaseReceipts">
-          <text class="menu-icon">📦</text>
+          <view class="menu-icon-wrap icon-green">
+            <image :src="MENU_ICONS.purchaseReceipts" class="menu-icon-img" mode="aspectFit" />
+          </view>
           <text class="menu-label">采购入库</text>
           <text class="menu-arrow">›</text>
         </view>
         <view class="menu-item" @tap="goVendorPayments">
-          <text class="menu-icon">💳</text>
+          <view class="menu-icon-wrap icon-amber">
+            <image :src="MENU_ICONS.vendorPayments" class="menu-icon-img" mode="aspectFit" />
+          </view>
           <text class="menu-label">供应商付款</text>
           <text class="menu-arrow">›</text>
         </view>
@@ -87,7 +99,9 @@
 
       <view class="menu-section">
         <view class="menu-item" @tap="onAbout">
-          <text class="menu-icon">ℹ️</text>
+          <view class="menu-icon-wrap icon-slate">
+            <image :src="MENU_ICONS.about" class="menu-icon-img" mode="aspectFit" />
+          </view>
           <text class="menu-label">关于</text>
           <text class="menu-version">v0.1.0</text>
           <text class="menu-arrow">›</text>
@@ -107,9 +121,20 @@ import { onShow } from '@dcloudio/uni-app'
 import { useAuthStore } from '@/stores/auth'
 import { dashboardApi, messageApi, promotionApi, salesApi } from '@/api'
 import { formatMoney, toNum, ymd } from '@/utils/format'
+import { svgIcon } from '@/utils/icons'
 import type { DashboardOverview, SalesPerformance } from '@/types'
 
 const auth = useAuthStore()
+
+const MENU_ICONS = {
+  performance: svgIcon('chart', '#2563eb'),
+  promotion: svgIcon('megaphone', '#ea580c'),
+  messages: svgIcon('bell', '#dc2626'),
+  purchasePlan: svgIcon('clipboardCheck', '#4f46e5'),
+  purchaseReceipts: svgIcon('package', '#059669'),
+  vendorPayments: svgIcon('creditCard', '#d97706'),
+  about: svgIcon('info', '#64748b'),
+}
 const unreadCount = ref(0)
 const qrcodeUrl = ref('')
 const adminMoney = ref<DashboardOverview['money'] | null>(null)
@@ -138,13 +163,8 @@ async function loadQrcode() {
 }
 
 async function loadRoleStats() {
-  if (!auth.user) {
-    try {
-      await auth.fetchMe()
-    } catch (e) {
-      return
-    }
-  }
+  await auth.restore()
+  if (!auth.user) return
   if (auth.isAdmin) {
     try {
       const overview = await dashboardApi.overview()
@@ -172,7 +192,7 @@ function onPurchaseSoon(name: string) {
 function onAbout() {
   uni.showModal({
     title: '副食批发 · 销售端',
-    content: '版本 v0.1.0\n\n副食批发平台销售端，提供拓客推广、客户管理、代客下单等核心功能。\n\n© 2026 副食批发平台',
+    content: '版本 v0.1.0\n\n味都美副食批发销售端\n提供拓客推广、客户管理、代客下单等服务\n\n© 2026 味都美副食批发',
     showCancel: false,
   })
 }
@@ -352,30 +372,48 @@ onMounted(loadQrcode)
   overflow: hidden;
 }
 .menu-section-title {
-  padding: 16rpx 24rpx 4rpx;
-  font-size: 24rpx;
-  color: #9ca3af;
+  padding: 20rpx 24rpx 6rpx;
+  font-size: 23rpx;
+  font-weight: 500;
+  color: #94a3b8;
 }
 .menu-item {
   display: flex;
   align-items: center;
-  padding: 22rpx 24rpx;
-  border-bottom: 2rpx solid #f3f4f6;
+  padding: 20rpx 24rpx;
+  border-bottom: 1rpx solid #f1f5f9;
   &:last-child { border-bottom: none; }
 }
-.menu-icon {
-  font-size: 36rpx;
-  margin-right: 16rpx;
-  width: 56rpx;
+.menu-icon-wrap {
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 16rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 20rpx;
+  flex-shrink: 0;
 }
+.menu-icon-img {
+  width: 38rpx;
+  height: 38rpx;
+}
+.icon-blue { background: #eff6ff; }
+.icon-orange { background: #fff7ed; }
+.icon-red { background: #fef2f2; }
+.icon-indigo { background: #eef2ff; }
+.icon-green { background: #ecfdf5; }
+.icon-amber { background: #fffbeb; }
+.icon-slate { background: #f1f5f9; }
 .menu-label {
   flex: 1;
   font-size: 28rpx;
-  color: #1f2937;
+  font-weight: 500;
+  color: #1e293b;
 }
 .menu-version {
   font-size: 24rpx;
-  color: #9ca3af;
+  color: #94a3b8;
   margin-right: 8rpx;
 }
 .menu-badge {
@@ -387,8 +425,9 @@ onMounted(loadQrcode)
   margin-right: 8rpx;
 }
 .menu-arrow {
-  font-size: 36rpx;
-  color: #9ca3af;
+  font-size: 34rpx;
+  color: #cbd5e1;
+  line-height: 1;
 }
 .logout-section {
   padding: 20rpx 16rpx 48rpx;

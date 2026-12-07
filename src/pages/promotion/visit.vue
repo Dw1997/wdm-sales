@@ -5,14 +5,17 @@
         <view class="card-title">拜访签到</view>
         <view class="form-item">
           <text class="form-label">拜访客户</text>
-          <picker :range="customerNames" range-key="name" :value="customerIdx" @change="onCustomerChange">
-            <view class="picker-value">{{ currentCustomer?.name || '请选择客户' }} ›</view>
-          </picker>
+          <view class="picker-value" @tap="customerPickerVisible = true">
+            <text :class="{ placeholder: !currentCustomer }">
+              {{ currentCustomer?.name || '点击搜索选择客户' }}
+            </text>
+            <text class="picker-arrow">›</text>
+          </view>
         </view>
         <view class="form-item">
           <text class="form-label">当前位置</text>
           <view class="location">
-            <text class="location-icon">📍</text>
+            <image :src="PIN_ICON" class="location-icon-img" mode="aspectFit" />
             <text class="location-text" :class="{ muted: !location }">
               {{ locating ? '定位中...' : (location || locationError || '未获取到位置，请点击刷新') }}
             </text>
@@ -45,7 +48,9 @@
         <view class="section-title">最近拜访</view>
         <view v-if="visits.length" class="visit-list">
           <view v-for="v in visits" :key="v.id" class="visit-item">
-            <view class="visit-icon">📍</view>
+            <view class="visit-icon">
+              <image :src="PIN_ICON" class="visit-icon-img" mode="aspectFit" />
+            </view>
             <view class="visit-content">
               <text class="visit-customer">{{ v.customer_name }}</text>
               <text class="visit-text">{{ v.content }}</text>
@@ -56,18 +61,30 @@
         <empty-state v-else icon="📍" text="暂无拜访记录" padding="60rpx 0" />
       </view>
     </scroll-view>
+
+    <customer-picker-sheet
+      :visible="customerPickerVisible"
+      :selected-id="currentCustomer?.id ?? null"
+      title="选择拜访客户"
+      @select="onSelectCustomer"
+      @close="customerPickerVisible = false"
+    />
   </view>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, onMounted } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
-import { customerApi, promotionApi } from '@/api'
+import CustomerPickerSheet from '@/components/CustomerPickerSheet.vue'
+import { promotionApi } from '@/api'
 import { relativeTime } from '@/utils/format'
+import { svgIcon } from '@/utils/icons'
 import type { Customer, VisitRecord } from '@/types'
 
-const customers = ref<Customer[]>([])
-const customerIdx = ref(0)
+const PIN_ICON = svgIcon('mapPin', '#2563eb')
+
+const currentCustomer = ref<Customer | null>(null)
+const customerPickerVisible = ref(false)
 const location = ref('')
 const locationError = ref('')
 const locating = ref(false)
@@ -78,11 +95,8 @@ const content = ref('')
 const submitting = ref(false)
 const visits = ref<VisitRecord[]>([])
 
-const customerNames = computed(() => customers.value.map((c) => ({ name: c.name })))
-const currentCustomer = computed(() => customers.value[customerIdx.value])
-
-function onCustomerChange(e: any) {
-  customerIdx.value = Number(e.detail.value)
+function onSelectCustomer(c: Customer) {
+  currentCustomer.value = c
 }
 
 function formatCoords(lat: number, lng: number) {
@@ -180,7 +194,7 @@ function getLocation(manual = false) {
     fail: (err) => {
       const errMsg = String((err as { errMsg?: string })?.errMsg || '')
       const denied = errMsg.includes('auth deny') || errMsg.includes('authorize') || errMsg.includes('denied')
-      // #ifndef H5
+      // #ifdef MP-WEIXIN
       if (denied && manual) {
         onLocationFail('未开启定位权限', false)
         uni.showModal({
@@ -196,6 +210,37 @@ function getLocation(manual = false) {
                   }
                 },
               })
+            }
+          },
+        })
+        return
+      }
+      // #endif
+      // #ifdef APP-PLUS
+      if (denied && manual) {
+        onLocationFail('未开启定位权限', false)
+        uni.showModal({
+          title: '需要定位权限',
+          content: '拜访签到需要获取当前位置，是否前往系统设置开启定位权限？',
+          confirmText: '去设置',
+          success: (r) => {
+            if (!r.confirm) return
+            try {
+              if (plus.os.name !== 'Android') throw new Error('non-android')
+              const main = plus.android.runtimeMainActivity()
+              const pkgName = plus.android.invoke(main, 'getPackageName') as string
+              const Intent = plus.android.importClass('android.content.Intent') as unknown as {
+                new (): { setAction(action: string): void; setData(data: unknown): void }
+              }
+              const Uri = plus.android.importClass('android.net.Uri') as unknown as {
+                parse(uri: string): unknown
+              }
+              const intent = new Intent()
+              intent.setAction('android.settings.APPLICATION_DETAILS_SETTINGS')
+              intent.setData(Uri.parse(`package:${pkgName}`))
+              plus.android.invoke(main, 'startActivity', intent)
+            } catch {
+              uni.showToast({ title: '请在系统设置中开启定位权限', icon: 'none' })
             }
           },
         })
@@ -218,12 +263,11 @@ function addPhoto() {
 
 async function load(refreshLoc = true) {
   if (refreshLoc) getLocation(false)
-  const [cRes, vRes] = await Promise.allSettled([
-    customerApi.all(),
-    promotionApi.visits(),
-  ])
-  if (cRes.status === 'fulfilled') customers.value = cRes.value
-  if (vRes.status === 'fulfilled') visits.value = vRes.value
+  try {
+    visits.value = await promotionApi.visits()
+  } catch {
+    /* ignore */
+  }
 }
 
 async function onSubmit() {
@@ -289,13 +333,22 @@ onMounted(() => load(true))
   margin-bottom: 12rpx;
 }
 .picker-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   height: 88rpx;
-  line-height: 88rpx;
   border: 2rpx solid #e5e7eb;
   border-radius: 12rpx;
   padding: 0 24rpx;
   font-size: 28rpx;
   color: #1f2937;
+}
+.picker-value .placeholder {
+  color: #9ca3af;
+}
+.picker-arrow {
+  font-size: 32rpx;
+  color: #9ca3af;
 }
 .location {
   display: flex;
@@ -402,11 +455,19 @@ onMounted(() => load(true))
   width: 56rpx;
   height: 56rpx;
   border-radius: 50%;
-  background: rgba(37, 99, 235, 0.1);
+  background: #eff6ff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28rpx;
+  flex-shrink: 0;
+}
+.visit-icon-img {
+  width: 30rpx;
+  height: 30rpx;
+}
+.location-icon-img {
+  width: 32rpx;
+  height: 32rpx;
   flex-shrink: 0;
 }
 .visit-content {

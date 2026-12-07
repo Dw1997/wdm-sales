@@ -21,11 +21,11 @@
         </view>
         <view class="invite-actions">
           <view class="invite-action" @tap="goPoster">
-            <text class="action-emoji">🖼️</text>
+            <image :src="PROMO_ICONS.posterWhite" class="action-icon-img" mode="aspectFit" />
             <text class="action-label">小程序码海报</text>
           </view>
           <view class="invite-action" @tap="copyPromoLink">
-            <text class="action-emoji">📋</text>
+            <image :src="PROMO_ICONS.copyWhite" class="action-icon-img" mode="aspectFit" />
             <text class="action-label">{{ copyingLink ? '生成中...' : '复制推广链接' }}</text>
           </view>
         </view>
@@ -56,21 +56,29 @@
         <view class="section-title">推广工具</view>
         <view class="tool-grid">
           <view class="tool-item" @tap="goApprovals">
-            <view class="tool-emoji">✅</view>
+            <view class="tool-icon-wrap ti-orange">
+              <image :src="PROMO_ICONS.approvals" class="tool-icon-img" mode="aspectFit" />
+            </view>
             <text class="tool-label">客户审核</text>
             <text v-if="stats?.pending_approvals" class="tool-badge">{{ stats?.pending_approvals }}</text>
           </view>
           <view class="tool-item" @tap="goVisit">
-            <view class="tool-emoji">📍</view>
+            <view class="tool-icon-wrap ti-blue">
+              <image :src="PROMO_ICONS.visit" class="tool-icon-img" mode="aspectFit" />
+            </view>
             <text class="tool-label">拜访签到</text>
           </view>
           <view class="tool-item" @tap="goPoster">
-            <view class="tool-emoji">🖼️</view>
+            <view class="tool-icon-wrap ti-indigo">
+              <image :src="PROMO_ICONS.poster" class="tool-icon-img" mode="aspectFit" />
+            </view>
             <text class="tool-label">推广海报</text>
           </view>
-          <view class="tool-item" @tap="goCustomers">
-            <view class="tool-emoji">👥</view>
-            <text class="tool-label">我的客户</text>
+          <view v-if="auth.isAdmin" class="tool-item" @tap="goCouponSend">
+            <view class="tool-icon-wrap ti-amber">
+              <image :src="PROMO_ICONS.coupon" class="tool-icon-img" mode="aspectFit" />
+            </view>
+            <text class="tool-label">发送优惠券</text>
           </view>
         </view>
       </view>
@@ -82,7 +90,9 @@
         </view>
         <view v-if="visits.length" class="visit-list">
           <view v-for="v in visits" :key="v.id" class="visit-item">
-            <view class="visit-icon">📍</view>
+            <view class="visit-icon">
+              <image :src="PROMO_ICONS.visit" class="visit-icon-img" mode="aspectFit" />
+            </view>
             <view class="visit-content">
               <text class="visit-customer">{{ v.customer_name }}</text>
               <text class="visit-text">{{ v.content }}</text>
@@ -101,9 +111,21 @@ import { ref, onMounted } from 'vue'
 import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
 import EmptyState from '@/components/EmptyState.vue'
 import { promotionApi } from '@/api'
+import { useAuthStore } from '@/stores/auth'
 import { relativeTime } from '@/utils/format'
+import { svgIcon } from '@/utils/icons'
 import type { PromotionStats, VisitRecord } from '@/types'
 
+const PROMO_ICONS = {
+  posterWhite: svgIcon('image', '#ffffff'),
+  copyWhite: svgIcon('clipboard', '#ffffff'),
+  approvals: svgIcon('checkCircle', '#ea580c'),
+  visit: svgIcon('mapPin', '#2563eb'),
+  poster: svgIcon('image', '#4f46e5'),
+  coupon: svgIcon('ticket', '#d97706'),
+}
+
+const auth = useAuthStore()
 const stats = ref<PromotionStats | null>(null)
 const visits = ref<VisitRecord[]>([])
 const qrcodeUrl = ref('')
@@ -156,7 +178,7 @@ async function copyPromoLink() {
 function goPoster() { uni.navigateTo({ url: '/pages/promotion/poster' }) }
 function goVisit() { uni.navigateTo({ url: '/pages/promotion/visit' }) }
 function goApprovals() { uni.navigateTo({ url: '/pages/home/approvals/customer' }) }
-function goCustomers() { uni.switchTab({ url: '/pages/customers/index' }) }
+function goCouponSend() { uni.navigateTo({ url: '/pages/promotion/coupon-send' }) }
 
 onShow(load)
 onPullDownRefresh(async () => {
@@ -325,12 +347,13 @@ onMounted(load)
 }
 .tool-grid {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 16rpx;
 }
 .tool-item {
   position: relative;
-  width: calc(25% - 12rpx);
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -338,10 +361,27 @@ onMounted(load)
   background: #f9fafb;
   border-radius: 12rpx;
 }
-.tool-emoji {
-  font-size: 48rpx;
-  margin-bottom: 8rpx;
+.action-icon-img {
+  width: 30rpx;
+  height: 30rpx;
 }
+.tool-icon-wrap {
+  width: 72rpx;
+  height: 72rpx;
+  border-radius: 18rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 10rpx;
+}
+.tool-icon-img {
+  width: 38rpx;
+  height: 38rpx;
+}
+.ti-orange { background: #fff7ed; }
+.ti-blue { background: #eff6ff; }
+.ti-indigo { background: #eef2ff; }
+.ti-amber { background: #fffbeb; }
 .tool-label {
   font-size: 22rpx;
   color: #4b5563;
@@ -376,12 +416,15 @@ onMounted(load)
   width: 56rpx;
   height: 56rpx;
   border-radius: 50%;
-  background: rgba(37, 99, 235, 0.1);
+  background: #eff6ff;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28rpx;
   flex-shrink: 0;
+}
+.visit-icon-img {
+  width: 30rpx;
+  height: 30rpx;
 }
 .visit-content {
   flex: 1;

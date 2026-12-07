@@ -3,8 +3,8 @@
     <view class="profile-section">
       <view class="avatar">{{ auth.userInitial }}</view>
       <view class="info">
-        <text class="name">{{ auth.user?.real_name || '销售员' }}</text>
-        <text class="role">销售员</text>
+        <text class="name">{{ auth.user?.real_name || auth.user?.username || '—' }}</text>
+        <text class="role">{{ auth.user?.role_name || (auth.isAdmin ? '管理员' : '销售员') }}</text>
       </view>
     </view>
 
@@ -25,7 +25,7 @@
         </view>
       </view>
       <view class="info-row">
-        <text class="info-label">负责区域</text>
+        <text class="info-label">角色</text>
         <text class="info-value">{{ auth.user?.role_name || '—' }}</text>
       </view>
       <view class="info-row">

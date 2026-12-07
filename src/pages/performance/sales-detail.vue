@@ -6,11 +6,12 @@
       <template v-else-if="data">
         <!-- 销售信息条 -->
         <view class="profile card">
-          <view class="avatar">{{ (data.sales_name || '销').charAt(0) }}</view>
+          <view class="avatar">{{ data.is_store ? '店' : (data.sales_name || '销').charAt(0) }}</view>
           <view class="profile-meta">
             <view class="name-row">
               <text class="name">{{ data.sales_name }}</text>
-              <text class="active-tag" :class="data.is_active ? 'on' : 'off'">{{ data.is_active ? '在职' : '停用' }}</text>
+              <text v-if="data.is_store" class="active-tag store">自营</text>
+              <text v-else class="active-tag" :class="data.is_active ? 'on' : 'off'">{{ data.is_active ? '在职' : '停用' }}</text>
             </view>
             <text class="sub">归属客户 {{ data.customer_count }} 位 · 统计截至 {{ data.as_of_date }}</text>
           </view>
@@ -41,8 +42,8 @@
           </view>
         </view>
 
-        <!-- 提成四态 -->
-        <view class="card block">
+        <!-- 提成四态（店家自营不显示提成） -->
+        <view v-if="!data.is_store" class="card block">
           <view class="block-title">提成</view>
           <view class="commission-grid">
             <view class="comm-item">
@@ -96,10 +97,11 @@ const dailyBars = computed(() => {
 })
 
 onLoad((options) => {
-  const id = Number(options?.id)
+  const rawId = options?.id
+  const id = Number(rawId)
   const name = options?.name ? decodeURIComponent(options.name) : '销售明细'
   uni.setNavigationBarTitle({ title: name })
-  if (!id) {
+  if (rawId === undefined || rawId === '' || Number.isNaN(id) || id < 0) {
     loading.value = false
     errorMsg.value = '缺少销售参数'
     return
@@ -178,6 +180,7 @@ onLoad((options) => {
   border-radius: 20rpx;
   &.on { color: #16a34a; background: #dcfce7; }
   &.off { color: #9ca3af; background: #f3f4f6; }
+  &.store { color: #b45309; background: #fef3c7; }
 }
 .sub {
   display: block;

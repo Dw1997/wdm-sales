@@ -337,12 +337,64 @@ export interface AvailableCoupon {
   deduct_amount: string
 }
 
+export type CouponType = 'festival' | 'freight_subsidy' | 'diff_subsidy' | 'referral_reward'
+export type CouponValidityType = 'fixed_days' | 'fixed_range'
+
+export interface CouponTemplate {
+  id: number
+  name: string
+  coupon_type: CouponType
+  amount: string
+  min_order_amount: string
+  validity_type: CouponValidityType
+  valid_days?: number | null
+  valid_from?: string | null
+  valid_to?: string | null
+  status: 'active' | 'disabled'
+  remark?: string | null
+  issued_count: number
+  used_count: number
+}
+
+export interface CouponIssuePayload {
+  template_id?: number | null
+  name?: string
+  coupon_type?: CouponType
+  amount?: number
+  min_order_amount?: number
+  validity_type?: CouponValidityType
+  valid_days?: number
+  valid_from?: string
+  valid_to?: string
+  target_type: 'customers' | 'tags' | 'levels'
+  customer_ids?: number[]
+  quantity_per_customer: number
+  issue_remark?: string | null
+}
+
+export interface CouponIssueResult {
+  issued_customer_count: number
+  issued_coupon_count: number
+}
+
 export const couponApi = {
   customerAvailable: (customerId: number, orderAmount = '0.00') =>
     request<{ items: AvailableCoupon[]; recommended_coupon_id: number | null }>({
       url: '/coupons/customer-available',
       params: { customer_id: customerId, order_amount: orderAmount },
       showLoading: false,
+    }),
+  templates: (params: { status?: 'active' | 'disabled'; page?: number; page_size?: number } = {}) =>
+    request<Page<CouponTemplate>>({
+      url: '/coupons/templates',
+      params: { page: 1, page_size: 100, ...params },
+      showLoading: false,
+    }),
+  issue: (payload: CouponIssuePayload) =>
+    request<CouponIssueResult>({
+      url: '/coupons/issue',
+      method: 'POST',
+      data: payload,
     }),
 }
 

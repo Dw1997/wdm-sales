@@ -70,7 +70,9 @@
           </view>
           <view v-if="todos.length" class="todo-list">
             <view v-for="t in todos" :key="t.code" class="todo" @tap="t.tap">
-              <view class="todo-icon" :style="{ background: t.bg }">{{ t.icon }}</view>
+              <view class="todo-icon" :style="{ background: t.bg }">
+                <image :src="t.icon" class="todo-icon-img" mode="aspectFit" />
+              </view>
               <view class="todo-text">
                 <text class="todo-title">{{ t.title }}</text>
                 <text class="todo-desc">{{ t.desc }}</text>
@@ -121,28 +123,40 @@
         <view class="card">
           <view class="grid">
             <view class="grid-item" @tap="goCustomers">
-              <view class="grid-icon">👥</view>
+              <view class="grid-icon gi-blue">
+                <image :src="HOME_ICONS.customers" class="grid-icon-img" mode="aspectFit" />
+              </view>
               <text class="grid-label">客户</text>
             </view>
             <view class="grid-item" @tap="goOrders">
-              <view class="grid-icon">📋</view>
+              <view class="grid-icon gi-indigo">
+                <image :src="HOME_ICONS.orders" class="grid-icon-img" mode="aspectFit" />
+              </view>
               <text class="grid-label">订单</text>
             </view>
             <view class="grid-item" @tap="goPayments">
-              <view class="grid-icon">💳</view>
+              <view class="grid-icon gi-amber">
+                <image :src="HOME_ICONS.payments" class="grid-icon-img" mode="aspectFit" />
+              </view>
               <text class="grid-label">支付记录</text>
             </view>
             <view class="grid-item" @tap="goPriceQuery">
-              <view class="grid-icon">🏷️</view>
+              <view class="grid-icon gi-green">
+                <image :src="HOME_ICONS.priceQuery" class="grid-icon-img" mode="aspectFit" />
+              </view>
               <text class="grid-label">查价</text>
             </view>
             <view class="grid-item" @tap="goMessages">
-              <view class="grid-icon">💬</view>
+              <view class="grid-icon gi-red">
+                <image :src="HOME_ICONS.messages" class="grid-icon-img" mode="aspectFit" />
+              </view>
               <text class="grid-label">消息</text>
               <text v-if="unreadCount > 0" class="grid-badge">{{ unreadCount }}</text>
             </view>
             <view v-if="auth.isAdmin" class="grid-item" @tap="goCustomerApprovals">
-              <view class="grid-icon">✅</view>
+              <view class="grid-icon gi-orange">
+                <image :src="HOME_ICONS.approvals" class="grid-icon-img" mode="aspectFit" />
+              </view>
               <text class="grid-label">客户审核</text>
               <text v-if="customerApprovalCount > 0" class="grid-badge">{{ customerApprovalCount }}</text>
             </view>
@@ -191,15 +205,16 @@
         </view>
         <view class="qr-stage" @tap="previewQr">
           <image
-            v-if="qrInfo?.qrcode_url"
+            v-if="qrInfo?.qrcode_url && !qrImageError"
             :src="qrInfo.qrcode_url"
             mode="aspectFit"
             class="qr-image"
             show-menu-by-longpress
+            @error="onQrImageError"
           />
-          <view v-else class="qr-placeholder" @tap.stop="loadQrcode()">
+          <view v-else class="qr-placeholder" @tap.stop="loadQrcode(qrImageError)">
             <text class="qr-placeholder-text">
-              {{ qrLoading ? '正在生成小程序码...' : (qrInfo?.unavailable_reason || '暂未生成小程序码，点击重试') }}
+              {{ qrPlaceholderText }}
             </text>
           </view>
         </view>
@@ -212,7 +227,7 @@
           <view class="qr-btn qr-btn-ghost" @tap="goPoster">推广海报</view>
           <view
             class="qr-btn qr-btn-primary"
-            :class="{ disabled: !qrInfo?.qrcode_url }"
+            :class="{ disabled: !qrInfo?.qrcode_url || qrImageError }"
             @tap="saveQrImage"
           >
             保存图片
@@ -230,7 +245,17 @@ import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
 import { customerApi, dashboardApi, deliveryApi, messageApi, orderApi, orderApprovalApi, promotionApi, salesApi } from '@/api'
 import { formatDate, formatMoney } from '@/utils/format'
+import { svgIcon } from '@/utils/icons'
 import type { DashboardOverview, MyDashboard, Order, PromotionQrcode, RouteTrip, RouteTripStatus } from '@/types'
+
+const HOME_ICONS = {
+  customers: svgIcon('users', '#2563eb'),
+  orders: svgIcon('clipboard', '#4f46e5'),
+  payments: svgIcon('creditCard', '#d97706'),
+  priceQuery: svgIcon('tag', '#059669'),
+  messages: svgIcon('bell', '#dc2626'),
+  approvals: svgIcon('checkCircle', '#ea580c'),
+}
 
 interface TodoRow {
   code: string
@@ -258,14 +283,22 @@ const qrVisible = ref(false)
 const qrLoading = ref(false)
 const qrInfo = ref<PromotionQrcode | null>(null)
 const qrLoadedUserId = ref<number | null>(null)
+const qrImageError = ref(false)
 
 const qrCodeText = computed(() => qrInfo.value?.invite_code || auth.user?.invite_code || '')
 
-async function loadQrcode() {
+const qrPlaceholderText = computed(() => {
+  if (qrImageError.value) return '小程序码图片加载失败，点击重新生成'
+  if (qrLoading.value) return '正在生成小程序码...'
+  return qrInfo.value?.unavailable_reason || '暂未生成小程序码，点击重试'
+})
+
+async function loadQrcode(forceRefresh = false) {
   if (qrLoading.value) return
   qrLoading.value = true
+  qrImageError.value = false
   try {
-    qrInfo.value = await promotionApi.qrcode(false)
+    qrInfo.value = await promotionApi.qrcode(forceRefresh)
     qrLoadedUserId.value = auth.user?.id ?? null
   } catch {
     /* request 已提示 */
@@ -274,7 +307,14 @@ async function loadQrcode() {
   }
 }
 
-function openQrModal() {
+function onQrImageError() {
+  qrImageError.value = true
+}
+
+async function openQrModal() {
+  if (!auth.user && auth.isLoggedIn) {
+    await auth.restore()
+  }
   qrVisible.value = true
   const currentUserId = auth.user?.id ?? null
   if (qrLoadedUserId.value !== currentUserId) {
@@ -297,7 +337,7 @@ function copyQrCode() {
 
 function saveQrImage() {
   const url = qrInfo.value?.qrcode_url
-  if (!url) return
+  if (!url || qrImageError.value) return
   // #ifdef H5
   const a = document.createElement('a')
   a.href = url
@@ -379,42 +419,42 @@ const ADMIN_TODO_META: Record<
   { icon: string; bg: string; title: (n: number) => string; desc: string; go?: () => void }
 > = {
   pool_orders: {
-    icon: '🚚',
-    bg: '#e9f2ff',
+    icon: svgIcon('truck', '#2563eb'),
+    bg: '#eff6ff',
     title: (n) => `${n} 张订单待排车`,
     desc: '安排出车后自动挂到对应趟次',
     go: () => goTrips(),
   },
   pending_customers: {
-    icon: '✅',
-    bg: '#fff2dd',
+    icon: svgIcon('checkCircle', '#d97706'),
+    bg: '#fffbeb',
     title: (n) => `${n} 位客户待审核`,
     desc: '通过推广码注册，审核后即可下单',
     go: () => goCustomerApprovals(),
   },
   pending_returns: {
-    icon: '↩️',
-    bg: '#f2ecff',
+    icon: svgIcon('rotateCcw', '#7c3aed'),
+    bg: '#f5f3ff',
     title: (n) => `${n} 张退货单待确认`,
     desc: '确认后加库存、冲应收、重算利润',
     go: () => goReturnApprovals(),
   },
   credit_applications: {
-    icon: '💳',
-    bg: '#e8f6ef',
+    icon: svgIcon('creditCard', '#059669'),
+    bg: '#ecfdf5',
     title: (n) => `${n} 笔调额申请待审批`,
     desc: '批了立即生效，下次录单按新额度校验',
     go: () => goCreditApprovals(),
   },
   negative_stock: {
-    icon: '📦',
-    bg: '#ffecee',
+    icon: svgIcon('package', '#dc2626'),
+    bg: '#fef2f2',
     title: (n) => `${n} 个商品负库存`,
     desc: '核对库存后再安排出车（回 Web 处理）',
   },
   no_upcoming_trip: {
-    icon: '🗓️',
-    bg: '#f0f2f5',
+    icon: svgIcon('calendar', '#64748b'),
+    bg: '#f1f5f9',
     title: () => '近期没有出车安排',
     desc: '出车前先安排线路，客户订单才能挂趟',
     go: () => goTrips(),
@@ -450,8 +490,8 @@ const todos = computed<TodoRow[]>(() => {
     if (pendingApprovalTotal.value > 0) {
       byCode.set('pending_approval', {
         code: 'pending_approval',
-        icon: '📝',
-        bg: '#ffecee',
+        icon: svgIcon('clipboardCheck', '#dc2626'),
+        bg: '#fef2f2',
         title: `${pendingApprovalTotal.value} 张超额度订单待审批`,
         desc: '通过后转待配送，待排车期限从此刻算',
         tap: goOrderApprovals,
@@ -463,8 +503,8 @@ const todos = computed<TodoRow[]>(() => {
   if (pendingCustomerCount.value > 0) {
     rows.push({
       code: 'pending_customers',
-      icon: '✅',
-      bg: '#fff2dd',
+      icon: svgIcon('checkCircle', '#d97706'),
+      bg: '#fffbeb',
       title: `${pendingCustomerCount.value} 位客户待审核`,
       desc: '通过推广码注册，审核后即可下单',
       tap: goCustomerApprovals,
@@ -473,8 +513,8 @@ const todos = computed<TodoRow[]>(() => {
   if (pendingOrderTotal.value > 0) {
     rows.push({
       code: 'pending_orders',
-      icon: '📋',
-      bg: '#e9f2ff',
+      icon: svgIcon('clipboard', '#2563eb'),
+      bg: '#eff6ff',
       title: `${pendingOrderTotal.value} 张订单待处理`,
       desc: '待审批、待配送或配送中',
       tap: goOrders,
@@ -611,8 +651,8 @@ async function refreshAll() {
   await Promise.allSettled(jobs)
 }
 
-onShow(() => {
-  auth.restore()
+onShow(async () => {
+  await auth.restore()
   if (!auth.isLoggedIn) {
     uni.reLaunch({ url: '/pages/auth/login' })
     return
@@ -742,9 +782,10 @@ function needWeb() { uni.showToast({ title: '该待办需在 Web 管理端处理
 .todo { display: flex; align-items: center; gap: 20rpx; padding: 18rpx 0; border-top: 1rpx solid #eef1f5; }
 .todo:first-child { border-top: 0; }
 .todo-icon {
-  width: 60rpx; height: 60rpx; border-radius: 16rpx; flex: none;
-  display: flex; align-items: center; justify-content: center; font-size: 30rpx;
+  width: 64rpx; height: 64rpx; border-radius: 16rpx; flex: none;
+  display: flex; align-items: center; justify-content: center;
 }
+.todo-icon-img { width: 34rpx; height: 34rpx; }
 .todo-text { flex: 1; min-width: 0; }
 .todo-title { display: block; font-size: 26rpx; font-weight: 500; color: #1f2937; }
 .todo-desc { font-size: 22rpx; color: #8894a5; }
@@ -770,9 +811,16 @@ function needWeb() { uni.showToast({ title: '该待办需在 Web 管理端处理
 .grid { display: flex; padding: 8rpx 0 20rpx; }
 .grid-item { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 12rpx; position: relative; }
 .grid-icon {
-  width: 84rpx; height: 84rpx; border-radius: 24rpx; background: #f3f6fa;
-  display: flex; align-items: center; justify-content: center; font-size: 38rpx;
+  width: 84rpx; height: 84rpx; border-radius: 22rpx; background: #f3f6fa;
+  display: flex; align-items: center; justify-content: center;
 }
+.grid-icon-img { width: 42rpx; height: 42rpx; }
+.gi-blue { background: #eff6ff; }
+.gi-indigo { background: #eef2ff; }
+.gi-amber { background: #fffbeb; }
+.gi-green { background: #ecfdf5; }
+.gi-red { background: #fef2f2; }
+.gi-orange { background: #fff7ed; }
 .grid-label { font-size: 22rpx; color: #4b5563; }
 .grid-badge {
   position: absolute; top: -4rpx; right: 26rpx; min-width: 28rpx; height: 28rpx; line-height: 28rpx;

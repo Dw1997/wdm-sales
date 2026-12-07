@@ -7,6 +7,7 @@
           <text class="cs-count">共 {{ formatQty(cart.totalCount) }} 件</text>
         </view>
         <view class="cs-hd-right">
+          <text v-if="!cart.isEmpty && cart.customerId" class="cs-hold" @tap="onHold">挂起</text>
           <text v-if="!cart.isEmpty" class="cs-clear" @tap="onClear">清空</text>
           <view class="cs-close" @tap="emit('close')">×</view>
         </view>
@@ -24,15 +25,20 @@
                 </text>
                 <text v-if="cart.isBelowMin(item)" class="cs-low-tag">低于最低价</text>
               </view>
+              <text class="cs-min-price">最低 {{ formatMoney(item.minPrice) }}</text>
             </view>
 
             <view class="cs-right">
-              <text class="cs-sub">{{ formatMoney(item.amount) }}</text>
-              <view class="cs-stepper">
-                <view class="cs-step-btn minus" @tap="onMinus(item)">−</view>
-                <text class="cs-step-num">{{ formatQty(item.quantity) }}</text>
-                <view class="cs-step-btn plus" @tap="onPlus(item)">+</view>
+              <view class="cs-right-top">
+                <view v-if="canOverride" class="cs-edit-price" @tap.stop="openPriceModal(item)">改价</view>
+                <text class="cs-sub">{{ formatMoney(item.amount) }}</text>
               </view>
+              <qty-stepper
+                :model-value="item.quantity"
+                :allow-decimal="item.sku.allow_decimal"
+                @change="(next) => onSetQty(item, next)"
+                @edit="openQtyModal(item)"
+              />
             </view>
           </view>
         </view>
@@ -55,27 +61,121 @@
       </view>
     </view>
   </view>
+  <qty-input-modal
+    :visible="qtyModal.visible"
+    :value="qtyModal.value"
+    :title="qtyModal.title"
+    :unit="qtyModal.unit"
+    :allow-decimal="qtyModal.allowDecimal"
+    :min="0"
+    @confirm="onConfirmQtyModal"
+    @close="qtyModal.visible = false"
+  />
+  <price-input-modal
+    :visible="priceModal.visible"
+    :price="priceModal.price"
+    :quote-price="priceModal.quotePrice"
+    :min-price="priceModal.minPrice"
+    :title="priceModal.title"
+    :unit="priceModal.unit"
+    @confirm="onConfirmPriceModal"
+    @reset="onResetPriceModal"
+    @close="priceModal.visible = false"
+  />
 </template>
 
 <script setup lang="ts">
+import { computed, reactive, ref } from 'vue'
 import { useCartStore, type CartItem } from '@/stores/cart'
+import { useAuthStore } from '@/stores/auth'
 import { formatMoney, formatQty } from '@/utils/format'
+import QtyStepper from '@/components/QtyStepper.vue'
+import QtyInputModal from '@/components/QtyInputModal.vue'
+import PriceInputModal from '@/components/PriceInputModal.vue'
 
 defineProps<{ visible: boolean }>()
-const emit = defineEmits<{ (e: 'close'): void }>()
+const emit = defineEmits<{
+  (e: 'close'): void
+  (e: 'held'): void
+}>()
 
 const cart = useCartStore()
+const auth = useAuthStore()
+const canOverride = computed(() => auth.can('order.price_override') || auth.isAdmin)
 
-function onPlus(item: CartItem) {
-  cart.updateQuantity(item, item.quantity + 1)
-}
+const editingItem = ref<CartItem | null>(null)
+const qtyModal = reactive({
+  visible: false,
+  value: 1,
+  title: '',
+  unit: '',
+  allowDecimal: false,
+})
+const priceEditingItem = ref<CartItem | null>(null)
+const priceModal = reactive({
+  visible: false,
+  price: 0,
+  quotePrice: 0,
+  minPrice: 0,
+  title: '',
+  unit: '',
+})
 
-function onMinus(item: CartItem) {
-  if (item.quantity > 1) {
-    cart.updateQuantity(item, item.quantity - 1)
-  } else {
+function onSetQty(item: CartItem, nextQty: number) {
+  if (nextQty <= 0) {
     cart.removeItem(item)
     if (cart.isEmpty) emit('close')
+  } else {
+    cart.updateQuantity(item, nextQty)
+  }
+}
+
+function openQtyModal(item: CartItem) {
+  editingItem.value = item
+  qtyModal.value = item.quantity
+  qtyModal.title = `${item.spuName} · ${item.spec}`
+  qtyModal.unit = item.unit
+  qtyModal.allowDecimal = item.sku.allow_decimal
+  qtyModal.visible = true
+}
+
+function onConfirmQtyModal(val: number) {
+  if (editingItem.value) onSetQty(editingItem.value, val)
+}
+
+function openPriceModal(item: CartItem) {
+  priceEditingItem.value = item
+  priceModal.title = `${item.spuName} · ${item.spec}`
+  priceModal.unit = item.unit
+  priceModal.price = item.price
+  priceModal.quotePrice = item.quotePrice
+  priceModal.minPrice = item.minPrice
+  priceModal.visible = true
+}
+
+function onConfirmPriceModal(val: number) {
+  const item = priceEditingItem.value
+  if (!item) return
+  cart.updatePrice(item, val)
+  if (item.minPrice > 0 && val < item.minPrice) {
+    uni.showToast({
+      title: auth.isAdmin ? '提示：已低于最低售价' : '低于最低售价，提交后需管理员审批',
+      icon: 'none',
+    })
+  }
+}
+
+function onResetPriceModal() {
+  if (priceEditingItem.value) cart.resetPrice(priceEditingItem.value)
+}
+
+function onHold() {
+  if (cart.isEmpty || !cart.customerId) return
+  const held = cart.holdCurrentOrder()
+  if (held) {
+    emit('close')
+    emit('held')
+    uni.showToast({ title: '已挂起，可随时恢复', icon: 'none' })
   }
 }
 
@@ -142,6 +242,11 @@ function goConfirm() {
   display: flex;
   align-items: center;
   gap: 20rpx;
+}
+.cs-hold {
+  font-size: 24rpx;
+  color: $uni-color-primary;
+  font-weight: 600;
 }
 .cs-clear {
   font-size: 24rpx;
@@ -214,51 +319,40 @@ function goConfirm() {
   border-radius: 6rpx;
   font-weight: 600;
 }
+.cs-edit-price {
+  flex: none;
+  padding: 8rpx 20rpx;
+  border-radius: 24rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.2;
+  color: $uni-color-primary;
+  background: rgba(37, 99, 235, 0.1);
+  border: 2rpx solid rgba(37, 99, 235, 0.25);
+}
+.cs-min-price {
+  display: block;
+  margin-top: 4rpx;
+  font-size: 20rpx;
+  color: #9ca3af;
+  font-variant-numeric: tabular-nums;
+}
 .cs-right {
   flex: none;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 10rpx;
+  gap: 12rpx;
+}
+.cs-right-top {
+  display: flex;
+  align-items: center;
+  gap: 14rpx;
 }
 .cs-sub {
   font-size: 28rpx;
   font-weight: 700;
   color: #dc2626;
-  font-variant-numeric: tabular-nums;
-}
-.cs-stepper {
-  display: flex;
-  align-items: center;
-  gap: 8rpx;
-}
-.cs-step-btn {
-  width: 46rpx;
-  height: 46rpx;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 30rpx;
-  font-weight: 600;
-  line-height: 1;
-}
-.cs-step-btn.minus {
-  border: 2rpx solid $uni-color-primary;
-  color: $uni-color-primary;
-  background: #fff;
-  box-sizing: border-box;
-}
-.cs-step-btn.plus {
-  background: $uni-color-primary;
-  color: #fff;
-}
-.cs-step-num {
-  min-width: 44rpx;
-  text-align: center;
-  font-size: 26rpx;
-  font-weight: 600;
-  color: #1f2937;
   font-variant-numeric: tabular-nums;
 }
 .cs-empty {

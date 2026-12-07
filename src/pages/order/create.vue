@@ -4,11 +4,29 @@
     <view v-if="cart.customerName" class="customer-bar" @tap="goSelectCustomer">
       <text class="cust-tag">客户</text>
       <text class="cust-name">{{ cart.customerName }}</text>
+      <view
+        v-if="cart.heldCount > 0"
+        class="held-pill"
+        @tap.stop="holdSheetVisible = true"
+      >
+        <text>挂起单</text>
+        <text class="held-badge">{{ cart.heldCount }}</text>
+      </view>
       <text class="cust-switch">切换 ›</text>
     </view>
     <view v-else class="customer-bar empty" @tap="goSelectCustomer">
       <text class="cust-warn-txt">请先选择客户，选定后显示专属批发价</text>
-      <view class="cust-select-btn">选客户</view>
+      <view class="cust-empty-ops">
+        <view
+          v-if="cart.heldCount > 0"
+          class="held-pill"
+          @tap.stop="holdSheetVisible = true"
+        >
+          <text>挂起单</text>
+          <text class="held-badge">{{ cart.heldCount }}</text>
+        </view>
+        <view class="cust-select-btn">选客户</view>
+      </view>
     </view>
 
     <!-- 顶部固定：搜索栏 -->
@@ -127,23 +145,38 @@
               <view v-for="item in sec.products" :key="item.spu_id" class="g-card">
                 <view class="g-thumb" @tap="goSpuDetail(item.spu_id)">
                   <text v-if="item.is_frequent && !sec.isFreq" class="freq-tag">常购</text>
-                  <image v-if="item.image_url" class="g-img" :src="item.image_url" mode="aspectFill" lazy-load />
+                  <image v-if="item.image_url && !brokenImageIds.has(item.spu_id)" class="g-img" :src="item.image_url" mode="aspectFill" lazy-load @error="onImgError(item.spu_id)" />
                   <text v-else class="g-placeholder">{{ shortTitle(item.name) }}</text>
                 </view>
 
                 <view class="g-info">
-                  <view @tap="goSpuDetail(item.spu_id)">
-                    <text class="g-name">{{ item.name }}</text>
-                    <text class="g-spec">
-                      {{ item.sku_count > 1 ? `${item.sku_count}种规格可选` : item.default_sku_spec }} · {{ item.code }}
-                    </text>
+                  <view class="g-head">
+                    <view class="g-head-main" @tap="goSpuDetail(item.spu_id)">
+                      <text class="g-name">{{ item.name }}</text>
+                      <text class="g-spec">
+                        {{ item.sku_count > 1 ? `${item.sku_count}种规格可选` : item.default_sku_spec }} · {{ item.code }}
+                      </text>
+                    </view>
+                    <view
+                      v-if="canOverride && item.sku_count === 1 && cart.skuQty(item.default_sku_id) > 0 && item.price !== null && item.price !== undefined"
+                      class="card-edit-price-btn"
+                      @tap.stop="openSinglePriceModal(item)"
+                    >改价</view>
                   </view>
 
                   <view class="g-foot">
-                    <view v-if="item.price !== null && item.price !== undefined" class="g-price">
-                      <text class="yen">¥</text>
-                      <text class="num">{{ formatPriceNum(item.price) }}</text>
-                      <text class="unit">{{ item.sku_count > 1 ? '起' : '/' + item.default_sku_unit }}</text>
+                    <view v-if="item.price !== null && item.price !== undefined" class="g-price-col">
+                      <view class="g-price">
+                        <text v-if="isSingleManual(item)" class="manual-tag">手改</text>
+                        <text class="yen">¥</text>
+                        <text class="num">{{ formatPriceNum(singleDisplayPrice(item)) }}</text>
+                        <text class="unit">{{ item.sku_count > 1 ? '起' : '/' + item.default_sku_unit }}</text>
+                      </view>
+                      <text
+                        v-if="item.sku_count === 1 && singleMinPriceText(item)"
+                        class="g-min-price"
+                        :class="{ warn: isSingleBelowMin(item) }"
+                      >{{ singleMinPriceText(item) }}</text>
                     </view>
                     <view v-else class="price-hidden-tag">选客户看价</view>
 
@@ -154,13 +187,14 @@
                       </view>
                     </view>
 
-                    <view v-else class="stepper">
-                      <template v-if="cart.skuQty(item.default_sku_id) > 0">
-                        <view class="step-btn minus" @tap="stepSingle(item, -1)">−</view>
-                        <text class="step-num">{{ formatQty(cart.skuQty(item.default_sku_id)) }}</text>
-                      </template>
-                      <view class="step-btn plus" @tap="stepSingle(item, 1)">+</view>
-                    </view>
+                    <qty-stepper
+                      v-else
+                      :model-value="cart.skuQty(item.default_sku_id)"
+                      :allow-decimal="item.default_sku_allow_decimal"
+                      :before-change="ensureCustomerSelected"
+                      @change="(next) => onSetSingleQty(item, next)"
+                      @edit="openSingleQtyModal(item)"
+                    />
                   </view>
                 </view>
               </view>
@@ -191,23 +225,38 @@
             <view v-for="item in filterProducts" :key="item.spu_id" class="g-card">
               <view class="g-thumb" @tap="goSpuDetail(item.spu_id)">
                 <text v-if="item.is_frequent" class="freq-tag">常购</text>
-                <image v-if="item.image_url" class="g-img" :src="item.image_url" mode="aspectFill" lazy-load />
+                <image v-if="item.image_url && !brokenImageIds.has(item.spu_id)" class="g-img" :src="item.image_url" mode="aspectFill" lazy-load @error="onImgError(item.spu_id)" />
                 <text v-else class="g-placeholder">{{ shortTitle(item.name) }}</text>
               </view>
 
               <view class="g-info">
-                <view @tap="goSpuDetail(item.spu_id)">
-                  <text class="g-name">{{ item.name }}</text>
-                  <text class="g-spec">
-                    {{ item.sku_count > 1 ? `${item.sku_count}种规格可选` : item.default_sku_spec }} · {{ item.code }}
-                  </text>
+                <view class="g-head">
+                  <view class="g-head-main" @tap="goSpuDetail(item.spu_id)">
+                    <text class="g-name">{{ item.name }}</text>
+                    <text class="g-spec">
+                      {{ item.sku_count > 1 ? `${item.sku_count}种规格可选` : item.default_sku_spec }} · {{ item.code }}
+                    </text>
+                  </view>
+                  <view
+                    v-if="canOverride && item.sku_count === 1 && cart.skuQty(item.default_sku_id) > 0 && item.price !== null && item.price !== undefined"
+                    class="card-edit-price-btn"
+                    @tap.stop="openSinglePriceModal(item)"
+                  >改价</view>
                 </view>
 
                 <view class="g-foot">
-                  <view v-if="item.price !== null && item.price !== undefined" class="g-price">
-                    <text class="yen">¥</text>
-                    <text class="num">{{ formatPriceNum(item.price) }}</text>
-                    <text class="unit">{{ item.sku_count > 1 ? '起' : '/' + item.default_sku_unit }}</text>
+                  <view v-if="item.price !== null && item.price !== undefined" class="g-price-col">
+                    <view class="g-price">
+                      <text v-if="isSingleManual(item)" class="manual-tag">手改</text>
+                      <text class="yen">¥</text>
+                      <text class="num">{{ formatPriceNum(singleDisplayPrice(item)) }}</text>
+                      <text class="unit">{{ item.sku_count > 1 ? '起' : '/' + item.default_sku_unit }}</text>
+                    </view>
+                    <text
+                      v-if="item.sku_count === 1 && singleMinPriceText(item)"
+                      class="g-min-price"
+                      :class="{ warn: isSingleBelowMin(item) }"
+                    >{{ singleMinPriceText(item) }}</text>
                   </view>
                   <view v-else class="price-hidden-tag">选客户看价</view>
 
@@ -218,13 +267,14 @@
                     </view>
                   </view>
 
-                  <view v-else class="stepper">
-                    <template v-if="cart.skuQty(item.default_sku_id) > 0">
-                      <view class="step-btn minus" @tap="stepSingle(item, -1)">−</view>
-                      <text class="step-num">{{ formatQty(cart.skuQty(item.default_sku_id)) }}</text>
-                    </template>
-                    <view class="step-btn plus" @tap="stepSingle(item, 1)">+</view>
-                  </view>
+                  <qty-stepper
+                    v-else
+                    :model-value="cart.skuQty(item.default_sku_id)"
+                    :allow-decimal="item.default_sku_allow_decimal"
+                    :before-change="ensureCustomerSelected"
+                    @change="(next) => onSetSingleQty(item, next)"
+                    @edit="openSingleQtyModal(item)"
+                  />
                 </view>
               </view>
             </view>
@@ -245,7 +295,7 @@
     <view class="bottom-bar">
       <view class="cart-info" @tap="toggleCartSheet">
         <view class="cart-icon-wrap">
-          <text class="cart-icon">🛒</text>
+          <image :src="CART_ICON" class="cart-icon-img" mode="aspectFit" />
           <text v-if="cart.totalCount > 0" class="cart-badge">{{ formatQty(cart.totalCount) }}</text>
         </view>
         <view class="cart-amount">
@@ -256,18 +306,36 @@
           <text class="amount">{{ formatMoney(cart.totalAmount) }}</text>
         </view>
       </view>
-      <button class="btn-primary next-btn" :disabled="cart.isEmpty" @tap="goConfirm">去结算</button>
+      <view class="bar-actions">
+        <button
+          v-if="!cart.isEmpty && cart.customerId"
+          class="hold-btn"
+          @tap="onHoldOrder"
+        >挂起</button>
+        <button class="btn-primary next-btn" :disabled="cart.isEmpty" @tap="goConfirm">去结算</button>
+      </view>
     </view>
 
     <!-- 底部购物车弹出层 -->
-    <cart-sheet :visible="cartSheetVisible" @close="cartSheetVisible = false" />
+    <cart-sheet
+      :visible="cartSheetVisible"
+      @close="cartSheetVisible = false"
+      @held="onOrderHeldFromSheet"
+    />
+
+    <!-- 挂起单列表抽屉 -->
+    <hold-orders-sheet
+      :visible="holdSheetVisible"
+      @close="holdSheetVisible = false"
+      @restored="onOrderRestored"
+    />
 
     <!-- 多规格选规格抽屉 -->
     <view v-if="sheetProduct" class="sheet-mask" @tap="closeSpecSheet">
       <view class="sheet-panel" @tap.stop>
         <view class="sheet-hd">
           <view class="sheet-thumb">
-            <image v-if="sheetProduct.image_url" class="g-img" :src="sheetProduct.image_url" mode="aspectFill" />
+            <image v-if="sheetProduct.image_url && !brokenImageIds.has(sheetProduct.spu_id)" class="g-img" :src="sheetProduct.image_url" mode="aspectFill" @error="onImgError(sheetProduct.spu_id)" />
             <text v-else class="g-placeholder">{{ shortTitle(sheetProduct.name) }}</text>
           </view>
           <view class="sheet-meta">
@@ -281,27 +349,62 @@
         <scroll-view scroll-y class="sheet-body">
           <view v-if="sheetLoading" class="sheet-loading">加载规格中...</view>
           <view v-for="sku in sheetSkus" :key="sku.id" class="sheet-sku-row">
-            <view class="sheet-sku-info">
+                <view class="sheet-sku-info">
               <text class="sheet-sku-name">{{ skuSpecText(sku) }}</text>
               <text class="sheet-sku-sub">
                 {{ skuConvText(sku) }}
                 <template v-if="sheetStockText(sku)"> · {{ sheetStockText(sku) }}</template>
               </text>
+              <text
+                v-if="sheetMinPriceText(sku)"
+                class="sheet-sku-min"
+                :class="{ warn: isSheetSkuBelowMin(sku) }"
+              >{{ sheetMinPriceText(sku) }}</text>
             </view>
             <view class="sheet-sku-right">
-              <text class="sheet-sku-price">{{ sheetPriceText(sku) }}</text>
-              <view class="stepper">
-                <template v-if="cart.skuQty(sku.id) > 0">
-                  <view class="step-btn minus" @tap="stepSheetSku(sku, -1)">−</view>
-                  <text class="step-num">{{ formatQty(cart.skuQty(sku.id)) }}</text>
-                </template>
-                <view class="step-btn plus" @tap="stepSheetSku(sku, 1)">+</view>
+              <view
+                class="sheet-sku-price-row"
+                @tap.stop="canOverride && sheetQuotes[sku.id] && openSheetPriceModal(sku)"
+              >
+                <text v-if="isSheetSkuManual(sku)" class="manual-tag">手改</text>
+                <text class="sheet-sku-price">{{ sheetPriceText(sku) }}</text>
+                <text v-if="canOverride && sheetQuotes[sku.id]" class="price-edit-tag">改价</text>
               </view>
+              <qty-stepper
+                :model-value="cart.skuQty(sku.id)"
+                :allow-decimal="sku.allow_decimal"
+                :before-change="() => ensureSheetQuoted(sku)"
+                @change="(next) => onSetSheetSkuQty(sku, next)"
+                @edit="openSheetQtyModal(sku)"
+              />
             </view>
           </view>
         </scroll-view>
       </view>
     </view>
+
+    <qty-input-modal
+      :visible="qtyModal.visible"
+      :value="qtyModal.value"
+      :title="qtyModal.title"
+      :unit="qtyModal.unit"
+      :allow-decimal="qtyModal.allowDecimal"
+      :min="0"
+      @confirm="onConfirmQtyModal"
+      @close="qtyModal.visible = false"
+    />
+
+    <price-input-modal
+      :visible="priceModal.visible"
+      :price="priceModal.price"
+      :quote-price="priceModal.quotePrice"
+      :min-price="priceModal.minPrice"
+      :title="priceModal.title"
+      :unit="priceModal.unit"
+      @confirm="onConfirmPriceModal"
+      @reset="onResetPriceModal"
+      @close="priceModal.visible = false"
+    />
   </view>
 </template>
 
@@ -310,9 +413,17 @@ import { computed, getCurrentInstance, nextTick, reactive, ref } from 'vue'
 import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import EmptyState from '@/components/EmptyState.vue'
 import CartSheet from '@/components/CartSheet.vue'
+import HoldOrdersSheet from '@/components/HoldOrdersSheet.vue'
+import QtyStepper from '@/components/QtyStepper.vue'
+import QtyInputModal from '@/components/QtyInputModal.vue'
+import PriceInputModal from '@/components/PriceInputModal.vue'
 import { useCartStore } from '@/stores/cart'
+import { useAuthStore } from '@/stores/auth'
 import { customerApi, priceApi, spuApi } from '@/api'
 import { formatMoney, formatQty, toNum } from '@/utils/format'
+import { svgIcon } from '@/utils/icons'
+
+const CART_ICON = svgIcon('cart', '#ffffff')
 import type { CatalogCategoryNode, CatalogProductCard, Money, QuoteItem, Sku } from '@/types'
 
 interface NavCategory {
@@ -350,6 +461,8 @@ const PRELOAD_BUFFER_PX = 900
 
 const instance = getCurrentInstance()
 const cart = useCartStore()
+const auth = useAuthStore()
+const canOverride = computed(() => auth.can('order.price_override') || auth.isAdmin)
 
 const keyword = ref('')
 const categories = ref<NavCategory[]>([])
@@ -387,6 +500,29 @@ const sheetSkus = ref<Sku[]>([])
 const sheetQuotes = reactive<Record<number, QuoteItem>>({})
 const sheetLoading = ref(false)
 const cartSheetVisible = ref(false)
+const holdSheetVisible = ref(false)
+
+const brokenImageIds = reactive(new Set<number>())
+function onImgError(spuId: number) {
+  brokenImageIds.add(spuId)
+}
+
+// 数量输入弹窗
+const qtyModal = reactive({ visible: false, value: 0, title: '', unit: '', allowDecimal: false })
+let qtyModalOnConfirm: ((val: number) => void) | null = null
+
+// 改价弹窗与未加购手改价暂存（切换客户时清空）
+const pendingOverridePrices = reactive<Record<number, number>>({})
+const priceModal = reactive({
+  visible: false,
+  price: 0,
+  quotePrice: 0,
+  minPrice: 0,
+  title: '',
+  unit: '',
+})
+let priceModalOnConfirm: ((val: number) => void) | null = null
+let priceModalOnReset: (() => void) | null = null
 
 // 内部滚动测量与并发控制（非响应式，避免额外渲染开销）
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -1022,14 +1158,83 @@ function onClearSearch() {
 
 // ---------- 加购与选规格 ----------
 
-function stepSingle(card: CatalogProductCard, delta: number) {
+function ensureCustomerSelected(): boolean {
   if (!cart.customerId) {
     uni.showToast({ title: '请先选择客户', icon: 'none' })
+    return false
+  }
+  return true
+}
+
+function ensureSheetQuoted(sku: Sku): boolean {
+  if (!sheetQuotes[sku.id]) {
+    uni.showToast({ title: '暂未取到客户价', icon: 'none' })
+    return false
+  }
+  return true
+}
+
+function onSetSingleQty(card: CatalogProductCard, nextQty: number) {
+  const override = pendingOverridePrices[card.default_sku_id]
+  cart.setSkuQuantityFromCatalog(card, nextQty, override)
+}
+
+function singleDisplayPrice(card: CatalogProductCard): Money {
+  const inCart = cart.skuItem(card.default_sku_id)
+  if (inCart) return inCart.price
+  const pending = pendingOverridePrices[card.default_sku_id]
+  if (pending !== undefined) return pending
+  return card.price ?? 0
+}
+
+function isSingleManual(card: CatalogProductCard): boolean {
+  const inCart = cart.skuItem(card.default_sku_id)
+  if (inCart) return Boolean(inCart.manual)
+  return pendingOverridePrices[card.default_sku_id] !== undefined
+}
+
+function singleMinPriceText(card: CatalogProductCard): string {
+  if (card.default_sku_min_price === null || card.default_sku_min_price === undefined) return ''
+  return `最低 ${formatMoney(card.default_sku_min_price)}`
+}
+
+function isSingleBelowMin(card: CatalogProductCard): boolean {
+  if (!isSingleManual(card)) return false
+  const minP = toNum(card.default_sku_min_price ?? card.default_sku_price)
+  return minP > 0 && toNum(singleDisplayPrice(card)) < minP
+}
+
+function openSinglePriceModal(card: CatalogProductCard) {
+  if (!ensureCustomerSelected()) return
+  if (card.default_sku_price === null || card.default_sku_price === undefined) {
+    uni.showToast({ title: '暂未取到客户价', icon: 'none' })
     return
   }
-  const current = cart.skuQty(card.default_sku_id)
-  const next = Number((current + delta).toFixed(1))
-  cart.setSkuQuantityFromCatalog(card, next > 0 ? next : 0)
+  const quotePrice = toNum(card.default_sku_price)
+  const minPrice = toNum(card.default_sku_min_price ?? card.default_sku_price)
+  const currentPrice = toNum(singleDisplayPrice(card))
+  priceModal.title = `${card.name} · ${card.default_sku_spec}`
+  priceModal.unit = card.default_sku_unit
+  priceModal.quotePrice = quotePrice
+  priceModal.minPrice = minPrice
+  priceModal.price = currentPrice
+  priceModalOnConfirm = (val: number) => {
+    pendingOverridePrices[card.default_sku_id] = val
+    const inCart = cart.skuItem(card.default_sku_id)
+    if (inCart) cart.updatePrice(inCart, val)
+    if (minPrice > 0 && val < minPrice) {
+      uni.showToast({
+        title: auth.isAdmin ? '提示：已低于最低售价' : '低于最低售价，提交后需管理员审批',
+        icon: 'none',
+      })
+    }
+  }
+  priceModalOnReset = () => {
+    delete pendingOverridePrices[card.default_sku_id]
+    const inCart = cart.skuItem(card.default_sku_id)
+    if (inCart) cart.resetPrice(inCart)
+  }
+  priceModal.visible = true
 }
 
 async function openSpecSheet(card: CatalogProductCard) {
@@ -1079,10 +1284,78 @@ function skuConvText(sku: Sku): string {
   return q > 1 ? `1${unit} = ${formatQty(q)}${base}` : `按${unit}计价`
 }
 
+function sheetDisplayPrice(sku: Sku): number | null {
+  const inCart = cart.skuItem(sku.id)
+  if (inCart) return inCart.price
+  if (pendingOverridePrices[sku.id] !== undefined) return pendingOverridePrices[sku.id]
+  const q = sheetQuotes[sku.id]
+  return q ? toNum(q.unit_price) : null
+}
+
+function isSheetSkuManual(sku: Sku): boolean {
+  const inCart = cart.skuItem(sku.id)
+  if (inCart) return Boolean(inCart.manual)
+  return pendingOverridePrices[sku.id] !== undefined
+}
+
 function sheetPriceText(sku: Sku): string {
   const q = sheetQuotes[sku.id]
-  if (!q) return '—'
-  return q.unit ? `${formatMoney(q.unit_price)}/${q.unit}` : formatMoney(q.unit_price)
+  const p = sheetDisplayPrice(sku)
+  if (!q || p === null) return '—'
+  return q.unit ? `${formatMoney(p)}/${q.unit}` : formatMoney(p)
+}
+
+function sheetMinPriceText(sku: Sku): string {
+  const q = sheetQuotes[sku.id]
+  if (!q || q.min_price === null || q.min_price === undefined) return ''
+  return `最低 ${formatMoney(q.min_price)}`
+}
+
+function isSheetSkuBelowMin(sku: Sku): boolean {
+  if (!isSheetSkuManual(sku)) return false
+  const q = sheetQuotes[sku.id]
+  const p = sheetDisplayPrice(sku)
+  if (!q || p === null) return false
+  const minP = toNum(q.min_price ?? q.unit_price)
+  return minP > 0 && p < minP
+}
+
+function openSheetPriceModal(sku: Sku) {
+  const q = sheetQuotes[sku.id]
+  if (!q) return
+  const quotePrice = toNum(q.unit_price)
+  const minPrice = toNum(q.min_price ?? q.unit_price)
+  const currentPrice = sheetDisplayPrice(sku) ?? quotePrice
+  priceModal.title = `${sheetProduct.value?.name || ''} · ${skuSpecText(sku)}`
+  priceModal.unit = q.unit || ''
+  priceModal.quotePrice = quotePrice
+  priceModal.minPrice = minPrice
+  priceModal.price = currentPrice
+  priceModalOnConfirm = (val: number) => {
+    pendingOverridePrices[sku.id] = val
+    const inCart = cart.skuItem(sku.id)
+    if (inCart) cart.updatePrice(inCart, val)
+    if (minPrice > 0 && val < minPrice) {
+      uni.showToast({
+        title: auth.isAdmin ? '提示：已低于最低售价' : '低于最低售价，提交后需管理员审批',
+        icon: 'none',
+      })
+    }
+  }
+  priceModalOnReset = () => {
+    delete pendingOverridePrices[sku.id]
+    const inCart = cart.skuItem(sku.id)
+    if (inCart) cart.resetPrice(inCart)
+  }
+  priceModal.visible = true
+}
+
+function onConfirmPriceModal(val: number) {
+  priceModalOnConfirm?.(val)
+}
+
+function onResetPriceModal() {
+  priceModalOnReset?.()
 }
 
 function sheetStockText(sku: Sku): string {
@@ -1091,15 +1364,33 @@ function sheetStockText(sku: Sku): string {
   return `库存 ${formatQty(stock)}${sheetProduct.value?.base_unit || ''}`
 }
 
-function stepSheetSku(sku: Sku, delta: number) {
+function onSetSheetSkuQty(sku: Sku, nextQty: number) {
   const q = sheetQuotes[sku.id]
-  if (!q) {
-    uni.showToast({ title: '暂未取到客户价', icon: 'none' })
-    return
-  }
-  const current = cart.skuQty(sku.id)
-  const next = Number((current + delta).toFixed(1))
-  cart.setSkuQuantityFromQuote(sku, q, next > 0 ? next : 0)
+  if (!q) return
+  const override = pendingOverridePrices[sku.id]
+  cart.setSkuQuantityFromQuote(sku, q, nextQty, override)
+}
+
+function openSingleQtyModal(card: CatalogProductCard) {
+  qtyModal.title = card.name
+  qtyModal.unit = card.default_sku_unit
+  qtyModal.allowDecimal = card.default_sku_allow_decimal
+  qtyModal.value = cart.skuQty(card.default_sku_id)
+  qtyModalOnConfirm = (val: number) => onSetSingleQty(card, val)
+  qtyModal.visible = true
+}
+
+function openSheetQtyModal(sku: Sku) {
+  qtyModal.title = `${sheetProduct.value?.name || ''} · ${skuSpecText(sku)}`
+  qtyModal.unit = sheetQuotes[sku.id]?.unit || ''
+  qtyModal.allowDecimal = sku.allow_decimal
+  qtyModal.value = cart.skuQty(sku.id)
+  qtyModalOnConfirm = (val: number) => onSetSheetSkuQty(sku, val)
+  qtyModal.visible = true
+}
+
+function onConfirmQtyModal(val: number) {
+  qtyModalOnConfirm?.(val)
 }
 
 function goSelectCustomer() {
@@ -1127,16 +1418,40 @@ function goConfirm() {
   uni.navigateTo({ url: '/pages/order/confirm' })
 }
 
+function onHoldOrder() {
+  if (cart.isEmpty || !cart.customerId) {
+    uni.showToast({ title: '请先添加商品', icon: 'none' })
+    return
+  }
+  const held = cart.holdCurrentOrder()
+  if (held) {
+    uni.showToast({ title: '已挂起，可随时恢复', icon: 'none' })
+    void syncForCustomer()
+  }
+}
+
+function onOrderHeldFromSheet() {
+  void syncForCustomer()
+}
+
+function onOrderRestored() {
+  void syncForCustomer()
+}
+
 async function syncForCustomer() {
   const curId = cart.customerId ?? null
   const customerChanged = loadedCustomerId !== curId
   loadedCustomerId = curId
+  if (customerChanged) {
+    Object.keys(pendingOverridePrices).forEach((k) => delete pendingOverridePrices[Number(k)])
+  }
   if (!categories.value.length || customerChanged) {
     await loadCategories()
   }
 }
 
 onLoad(async (opts: any) => {
+  cart.loadHeldOrders()
   if (opts?.route_trip_id) cart.setSource('route_call', Number(opts.route_trip_id))
   else if (opts?.customer_id) cart.setSource('phone_in')
   if (opts?.customer_id && cart.customerId !== Number(opts.customer_id)) {
@@ -1147,6 +1462,7 @@ onLoad(async (opts: any) => {
 })
 
 onShow(() => {
+  cart.loadHeldOrders()
   if (loadedCustomerId !== undefined) {
     void syncForCustomer()
   }
@@ -1194,6 +1510,35 @@ onUnload(() => {
   color: #fff;
   font-size: 20rpx;
   font-weight: 600;
+}
+.cust-empty-ops {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex: none;
+}
+.held-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6rpx;
+  padding: 6rpx 14rpx;
+  border-radius: 24rpx;
+  background: rgba(37, 99, 235, 0.1);
+  color: $uni-color-primary;
+  font-size: 22rpx;
+  font-weight: 600;
+}
+.held-badge {
+  min-width: 28rpx;
+  height: 28rpx;
+  line-height: 28rpx;
+  padding: 0 6rpx;
+  border-radius: 14rpx;
+  background: #dc2626;
+  color: #fff;
+  font-size: 18rpx;
+  text-align: center;
 }
 .cust-name {
   flex: 1;
@@ -1461,6 +1806,27 @@ onUnload(() => {
   flex-direction: column;
   justify-content: space-between;
 }
+.g-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+.g-head-main {
+  flex: 1;
+  min-width: 0;
+}
+.card-edit-price-btn {
+  flex: none;
+  padding: 8rpx 20rpx;
+  border-radius: 24rpx;
+  font-size: 24rpx;
+  font-weight: 600;
+  line-height: 1.2;
+  color: $uni-color-primary;
+  background: rgba(37, 99, 235, 0.1);
+  border: 2rpx solid rgba(37, 99, 235, 0.25);
+}
 .g-name {
   font-size: 27rpx;
   font-weight: 600;
@@ -1487,6 +1853,12 @@ onUnload(() => {
   justify-content: space-between;
   gap: 8rpx;
 }
+.g-price-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+}
 .g-price {
   display: inline-flex;
   align-items: baseline;
@@ -1498,6 +1870,36 @@ onUnload(() => {
 .yen { font-size: 20rpx; margin-right: 2rpx; }
 .num { font-size: 32rpx; }
 .unit { font-size: 20rpx; color: #8894a5; font-weight: 400; margin-left: 2rpx; }
+.g-min-price {
+  margin-top: 2rpx;
+  font-size: 20rpx;
+  color: #9ca3af;
+  font-variant-numeric: tabular-nums;
+}
+.g-min-price.warn {
+  color: #dc2626;
+  font-weight: 500;
+}
+.manual-tag {
+  font-size: 18rpx;
+  padding: 2rpx 6rpx;
+  border-radius: 6rpx;
+  background: rgba(37, 99, 235, 0.12);
+  color: $uni-color-primary;
+  font-weight: 600;
+  margin-right: 6rpx;
+  align-self: center;
+}
+.price-edit-tag {
+  margin-left: 8rpx;
+  font-size: 19rpx;
+  font-weight: 500;
+  color: $uni-color-primary;
+  background: rgba(37, 99, 235, 0.08);
+  padding: 2rpx 10rpx;
+  border-radius: 16rpx;
+  align-self: center;
+}
 .price-hidden-tag {
   font-size: 21rpx;
   color: #8894a5;
@@ -1532,41 +1934,6 @@ onUnload(() => {
   justify-content: center;
   border: 2rpx solid #fff;
 }
-.stepper {
-  display: flex;
-  align-items: center;
-  gap: 8rpx;
-  flex: none;
-}
-.step-btn {
-  width: 46rpx;
-  height: 46rpx;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 30rpx;
-  font-weight: 600;
-  line-height: 1;
-}
-.step-btn.minus {
-  border: 2rpx solid $uni-color-primary;
-  color: $uni-color-primary;
-  background: #fff;
-  box-sizing: border-box;
-}
-.step-btn.plus {
-  background: $uni-color-primary;
-  color: #fff;
-}
-.step-num {
-  min-width: 44rpx;
-  text-align: center;
-  font-size: 26rpx;
-  font-weight: 600;
-  color: #1f2937;
-  font-variant-numeric: tabular-nums;
-}
 .list-footer {
   padding: 28rpx 0 40rpx;
   text-align: center;
@@ -1592,7 +1959,7 @@ onUnload(() => {
   position: relative; width: 76rpx; height: 76rpx; background: $uni-color-primary;
   border-radius: 50%; display: flex; align-items: center; justify-content: center; flex: none;
 }
-.cart-icon { font-size: 38rpx; }
+.cart-icon-img { width: 42rpx; height: 42rpx; display: block; }
 .cart-badge {
   position: absolute; top: -4rpx; right: -4rpx; min-width: 32rpx; height: 32rpx; line-height: 32rpx;
   padding: 0 8rpx; background: #dc2626; color: #fff; border-radius: 16rpx; font-size: 18rpx; text-align: center;
@@ -1605,7 +1972,21 @@ onUnload(() => {
   padding: 2rpx 8rpx; border-radius: 6rpx; font-weight: 600;
 }
 .amount { display: block; font-size: 32rpx; font-weight: 700; color: #dc2626; font-variant-numeric: tabular-nums; }
-.next-btn { width: 240rpx; height: 78rpx; line-height: 78rpx; font-size: 28rpx; }
+.bar-actions { display: flex; align-items: center; gap: 12rpx; flex: none; }
+.hold-btn {
+  width: 120rpx;
+  height: 78rpx;
+  line-height: 74rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: $uni-color-primary;
+  background: #fff;
+  border: 2rpx solid $uni-color-primary;
+  border-radius: 40rpx;
+  padding: 0;
+  box-sizing: border-box;
+}
+.next-btn { width: 200rpx; height: 78rpx; line-height: 78rpx; font-size: 28rpx; }
 .next-btn[disabled] { opacity: 0.45; }
 
 /* 选规格抽屉 */
@@ -1676,6 +2057,9 @@ onUnload(() => {
 .sheet-sku-info { flex: 1; min-width: 0; }
 .sheet-sku-name { display: block; font-size: 28rpx; font-weight: 600; color: #1f2937; }
 .sheet-sku-sub { display: block; margin-top: 4rpx; font-size: 22rpx; color: #8894a5; }
+.sheet-sku-min { display: block; margin-top: 4rpx; font-size: 21rpx; color: #9ca3af; font-variant-numeric: tabular-nums; }
+.sheet-sku-min.warn { color: #dc2626; font-weight: 500; }
 .sheet-sku-right { display: flex; flex-direction: column; align-items: flex-end; gap: 10rpx; flex: none; }
+.sheet-sku-price-row { display: inline-flex; align-items: center; }
 .sheet-sku-price { font-size: 28rpx; font-weight: 700; color: #dc2626; font-variant-numeric: tabular-nums; }
 </style>

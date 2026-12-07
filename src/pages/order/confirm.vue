@@ -45,6 +45,7 @@
           <view class="item-info">
             <text class="item-name">{{ item.spuName }}</text>
             <text class="item-spec">{{ item.spec }} × {{ formatQty(item.quantity) }}{{ item.unit }}</text>
+            <text class="item-min-price">最低售价 {{ formatMoney(item.minPrice) }}</text>
             <text class="item-subtotal">{{ formatMoney(item.amount) }}</text>
             <text v-if="cart.isBelowMin(item)" class="below-min-tag">
               低于最低售价（最低 {{ formatMoney(item.minPrice) }}）
@@ -125,7 +126,10 @@
         <text class="amount-label">应付{{ couponDeduct > 0 ? `（已减 ${formatMoney(couponDeduct)}）` : '' }}</text>
         <text class="amount">{{ formatMoney(netPayable) }}</text>
       </view>
-      <button class="btn-primary submit-btn" :loading="submitting" @tap="onSubmit">提交订单</button>
+      <view class="bottom-ops">
+        <button class="hold-btn" :disabled="submitting" @tap="onHold">挂起</button>
+        <button class="btn-primary submit-btn" :loading="submitting" @tap="onSubmit">提交订单</button>
+      </view>
     </view>
 
     <!-- 优惠券选择弹窗 -->
@@ -155,28 +159,24 @@
       </view>
     </view>
 
-    <view v-if="editing" class="modal-mask" @tap.self="editing = null">
-      <view class="modal">
-        <text class="modal-title">修改单价</text>
-        <text class="modal-sub">{{ editing.spuName }} · {{ editing.spec }}</text>
-        <input v-model="editPrice" class="modal-input" type="digit" :placeholder="editing.price.toFixed(2)" />
-        <text class="modal-tip">最低售价 {{ formatMoney(editing.minPrice) }}</text>
-        <view v-if="editBelowMin" class="credit-warn overdue modal-warn">
-          <text v-if="auth.isAdmin">⚠️ 低于最低售价，管理员改价将直接生效（仅提示）</text>
-          <text v-else>⚠️ 低于最低售价，提交订单后需管理员审批</text>
-        </view>
-        <view class="modal-actions">
-          <button class="btn-outline modal-btn" @tap="editing = null">取消</button>
-          <button class="btn-primary modal-btn" @tap="savePrice">确定</button>
-        </view>
-      </view>
-    </view>
+    <price-input-modal
+      :visible="Boolean(editing)"
+      :price="editing?.price ?? 0"
+      :quote-price="editing?.quotePrice ?? 0"
+      :min-price="editing?.minPrice ?? 0"
+      :title="editing ? `${editing.spuName} · ${editing.spec}` : ''"
+      :unit="editing?.unit ?? ''"
+      @confirm="savePrice"
+      @reset="resetPrice"
+      @close="editing = null"
+    />
   </view>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import PriceInputModal from '@/components/PriceInputModal.vue'
 import { useCartStore, type CartItem } from '@/stores/cart'
 import { useAuthStore } from '@/stores/auth'
 import { couponApi, customerApi, orderApi, type AvailableCoupon, type CreateOrderItem } from '@/api'
@@ -194,7 +194,6 @@ const freightCost = ref('')
 const remark = ref('')
 const submitting = ref(false)
 const editing = ref<CartItem | null>(null)
-const editPrice = ref('')
 const availableCoupons = ref<AvailableCoupon[]>([])
 const selectedCouponId = ref<number | null>(null)
 const showCouponModal = ref(false)
@@ -249,11 +248,6 @@ const overCredit = computed(() => {
   if (!account.value) return false
   return toNum(account.value.ar_balance) + netPayable.value > toNum(account.value.effective_credit)
 })
-const editBelowMin = computed(() => {
-  if (!editing.value) return false
-  const val = Number(editPrice.value)
-  return Number.isFinite(val) && val > 0 && val < editing.value.minPrice
-})
 const willNeedApproval = computed(() => !auth.isAdmin && (overCredit.value || cart.hasBelowMin))
 
 function callCustomer() {
@@ -262,16 +256,10 @@ function callCustomer() {
 
 function openPriceEditor(item: CartItem) {
   editing.value = item
-  editPrice.value = item.price.toFixed(2)
 }
 
-function savePrice() {
+function savePrice(price: number) {
   if (!editing.value) return
-  const price = Number(editPrice.value)
-  if (!price || price <= 0) {
-    uni.showToast({ title: '请输入有效单价', icon: 'none' })
-    return
-  }
   const belowMin = price < editing.value.minPrice
   cart.updatePrice(editing.value, price)
   editing.value = null
@@ -280,6 +268,21 @@ function savePrice() {
       title: auth.isAdmin ? '提示：已低于最低售价' : '低于最低售价，提交后需管理员审批',
       icon: 'none',
     })
+  }
+}
+
+function resetPrice() {
+  if (!editing.value) return
+  cart.resetPrice(editing.value)
+  editing.value = null
+}
+
+function onHold() {
+  if (cart.isEmpty || !cart.customerId) return
+  const held = cart.holdCurrentOrder()
+  if (held) {
+    uni.showToast({ title: '已挂起，可随时恢复', icon: 'none' })
+    setTimeout(() => uni.navigateBack(), 400)
   }
 }
 
@@ -415,6 +418,7 @@ onLoad(load)
 .item-info { flex: 1; min-width: 0; }
 .item-name { font-size: 26rpx; color: #1f2937; display: block; margin-bottom: 4rpx; }
 .item-spec { font-size: 22rpx; color: #9ca3af; display: block; margin-bottom: 4rpx; }
+.item-min-price { font-size: 21rpx; color: #9ca3af; display: block; margin-bottom: 4rpx; font-variant-numeric: tabular-nums; }
 .item-subtotal { font-size: 26rpx; color: #dc2626; font-weight: 500; font-variant-numeric: tabular-nums; }
 .below-min-tag { display: block; margin-top: 4rpx; font-size: 20rpx; color: #dc2626; font-weight: 500; }
 .item-price { text-align: right; }
@@ -436,7 +440,21 @@ onLoad(load)
 .amount-wrap { flex: 1; }
 .amount-label { font-size: 22rpx; color: #9ca3af; }
 .amount { display: block; font-size: 36rpx; font-weight: 600; color: #dc2626; font-variant-numeric: tabular-nums; }
-.submit-btn { width: 280rpx; height: 80rpx; line-height: 80rpx; font-size: 28rpx; }
+.submit-btn { width: 220rpx; height: 80rpx; line-height: 80rpx; font-size: 28rpx; }
+.bottom-ops { display: flex; align-items: center; gap: 12rpx; flex: none; }
+.hold-btn {
+  width: 120rpx;
+  height: 80rpx;
+  line-height: 76rpx;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: $uni-color-primary;
+  background: #fff;
+  border: 2rpx solid $uni-color-primary;
+  border-radius: 40rpx;
+  padding: 0;
+  box-sizing: border-box;
+}
 .modal-mask { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.4); display: flex; align-items: center; justify-content: center; z-index: 200; }
 .modal { width: 620rpx; background: #fff; border-radius: 20rpx; padding: 32rpx; }
 .modal-title { display: block; font-size: 32rpx; font-weight: 600; color: #1f2937; margin-bottom: 8rpx; }

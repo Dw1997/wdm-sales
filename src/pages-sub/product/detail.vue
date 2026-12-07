@@ -45,11 +45,13 @@
                 class="edit-price-btn"
                 @tap="openPriceEditor(sku)"
               >改价</text>
-              <view class="qty-control">
-                <text class="qty-btn" @tap="step(sku, -1)">−</text>
-                <text class="qty-num">{{ qty[sku.id] ?? 1 }}</text>
-                <text class="qty-btn plus" @tap="step(sku, 1)">+</text>
-              </view>
+              <qty-stepper
+                :model-value="qty[sku.id] ?? 1"
+                :min="1"
+                :allow-decimal="sku.allow_decimal"
+                @change="(next) => onSetQty(sku, next)"
+                @edit="openQtyModal(sku)"
+              />
               <view class="add-btn" @tap="onAdd(sku)">加入</view>
             </view>
           </view>
@@ -72,7 +74,7 @@
 
     <view class="bottom-bar">
       <view class="cart-info" @tap="toggleCartSheet">
-        <text class="cart-icon">🛒</text>
+        <image :src="CART_ICON" class="cart-icon-img" mode="aspectFit" />
         <text v-if="cart.totalCount" class="cart-badge">{{ formatQty(cart.totalCount) }}</text>
         <text class="cart-amount">{{ formatMoney(cart.totalAmount) }}</text>
       </view>
@@ -81,6 +83,18 @@
 
     <!-- 底部购物车弹出层 -->
     <cart-sheet :visible="cartSheetVisible" @close="cartSheetVisible = false" />
+
+    <!-- 数量手动输入弹窗 -->
+    <qty-input-modal
+      :visible="qtyModal.visible"
+      :value="qtyModal.value"
+      :title="qtyModal.title"
+      :unit="qtyModal.unit"
+      :allow-decimal="qtyModal.allowDecimal"
+      :min="1"
+      @confirm="onConfirmQtyModal"
+      @close="qtyModal.visible = false"
+    />
 
     <!-- 改价弹窗 -->
     <view v-if="editingSku" class="modal-mask" @tap.self="editingSku = null">
@@ -115,10 +129,15 @@ import { computed, reactive, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import EmptyState from '@/components/EmptyState.vue'
 import CartSheet from '@/components/CartSheet.vue'
+import QtyStepper from '@/components/QtyStepper.vue'
+import QtyInputModal from '@/components/QtyInputModal.vue'
 import { useCartStore } from '@/stores/cart'
 import { useAuthStore } from '@/stores/auth'
 import { priceApi, spuApi } from '@/api'
 import { formatMoney, formatQty, toNum } from '@/utils/format'
+import { svgIcon } from '@/utils/icons'
+
+const CART_ICON = svgIcon('cart', '#2563eb')
 import type { QuoteItem, Sku, Spu } from '@/types'
 
 const cart = useCartStore()
@@ -134,6 +153,8 @@ let quotedCustomerId: number | null = null
 const editingSku = ref<Sku | null>(null)
 const editPriceInput = ref('')
 const cartSheetVisible = ref(false)
+const qtyModal = reactive({ visible: false, value: 1, title: '', unit: '', allowDecimal: false })
+let editingQtySku: Sku | null = null
 
 const canOverride = computed(() => auth.can('order.price_override') || auth.isAdmin)
 
@@ -203,9 +224,21 @@ function stockText(sku: Sku): string {
   return `库存 ${formatQty(stock)}${spu.value?.base_unit || ''}`
 }
 
-function step(sku: Sku, delta: number) {
-  const next = (qty[sku.id] ?? 1) + delta
-  qty[sku.id] = Math.max(1, Number(next.toFixed(1)))
+function onSetQty(sku: Sku, nextQty: number) {
+  qty[sku.id] = Math.max(1, nextQty)
+}
+
+function openQtyModal(sku: Sku) {
+  editingQtySku = sku
+  qtyModal.title = `${spu.value?.name || ''} · ${specText(sku)}`
+  qtyModal.unit = quotes[sku.id]?.unit || ''
+  qtyModal.allowDecimal = sku.allow_decimal
+  qtyModal.value = qty[sku.id] ?? 1
+  qtyModal.visible = true
+}
+
+function onConfirmQtyModal(val: number) {
+  if (editingQtySku) onSetQty(editingQtySku, val)
 }
 
 function openPriceEditor(sku: Sku) {
@@ -365,10 +398,6 @@ onShow(() => {
   font-size: 22rpx; color: $uni-color-primary; background: rgba(37, 99, 235, 0.08);
   padding: 10rpx 16rpx; border-radius: 28rpx; font-weight: 500;
 }
-.qty-control { display: flex; align-items: center; gap: 10rpx; background: #f3f4f6; border-radius: 32rpx; padding: 4rpx; }
-.qty-btn { width: 44rpx; height: 44rpx; border-radius: 50%; background: #fff; text-align: center; line-height: 44rpx; font-size: 30rpx; color: #6b7280; }
-.qty-btn.plus { background: $uni-color-primary; color: #fff; }
-.qty-num { min-width: 44rpx; text-align: center; font-size: 26rpx; }
 .add-btn { background: $uni-color-primary; color: #fff; padding: 12rpx 22rpx; border-radius: 32rpx; font-size: 24rpx; font-weight: 600; }
 .detail-img { width: 100%; border-radius: 12rpx; margin-bottom: 12rpx; display: block; }
 .bottom-bar {
@@ -376,7 +405,7 @@ onShow(() => {
   background: #fff; padding: 16rpx 24rpx; box-shadow: 0 -4rpx 16rpx rgba(0, 0, 0, 0.05);
 }
 .cart-info { position: relative; display: flex; align-items: center; gap: 12rpx; flex: 1; }
-.cart-icon { font-size: 40rpx; }
+.cart-icon-img { width: 42rpx; height: 42rpx; flex-shrink: 0; }
 .cart-badge {
   position: absolute; top: -10rpx; left: 44rpx; min-width: 28rpx; height: 28rpx; line-height: 28rpx;
   padding: 0 8rpx; background: #dc2626; color: #fff; border-radius: 14rpx; font-size: 18rpx; text-align: center;

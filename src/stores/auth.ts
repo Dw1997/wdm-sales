@@ -51,11 +51,21 @@ export const useAuthStore = defineStore('auth', () => {
     })
   }
 
-  function restore() {
+  let restorePromise: Promise<void> | null = null
+
+  function restore(): Promise<void> {
     bindRequestAuth()
     if (accessToken.value && !user.value) {
-      fetchMe().catch(() => logout())
+      if (!restorePromise) {
+        restorePromise = fetchMe()
+          .catch(() => logout())
+          .finally(() => {
+            restorePromise = null
+          })
+      }
+      return restorePromise
     }
+    return Promise.resolve()
   }
 
   async function login(phone: string, password: string) {

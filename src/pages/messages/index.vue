@@ -6,8 +6,8 @@
     <scroll-view scroll-y="true" class="content">
       <view v-if="list.length">
         <view v-for="msg in list" :key="msg.id" class="msg-item" :class="{ unread: !msg.read }" @tap="onTap(msg)">
-          <view class="msg-icon" :style="{ background: typeColor(msg.type) }">
-            <text>{{ typeIcon(msg.type) }}</text>
+          <view class="msg-icon" :style="{ background: typeBg(msg.type) }">
+            <image :src="typeIconSrc(msg.type)" class="msg-icon-img" mode="aspectFit" />
           </view>
           <view class="msg-body">
             <view class="msg-header">
@@ -34,7 +34,16 @@ import EmptyState from '@/components/EmptyState.vue'
 import { messageApi } from '@/api'
 import { NOTIFICATION_TYPE } from '@/utils/dict'
 import { relativeTime } from '@/utils/format'
+import { resolveIconName, svgIcon } from '@/utils/icons'
 import type { Message } from '@/types'
+
+const MSG_BG_MAP: Record<string, string> = {
+  order: '#eff6ff',
+  audit: '#fff7ed',
+  stock: '#ecfdf5',
+  credit: '#f5f3ff',
+  system: '#f1f5f9',
+}
 
 const list = ref<Message[]>([])
 
@@ -42,8 +51,12 @@ async function load() {
   list.value = await messageApi.list()
 }
 
-function typeIcon(t: string) { return NOTIFICATION_TYPE[t]?.icon || '🔔' }
-function typeColor(t: string) { return NOTIFICATION_TYPE[t]?.color || '#64748b' }
+function typeBg(t: string) { return MSG_BG_MAP[t] || '#f1f5f9' }
+function typeIconSrc(t: string) {
+  const color = NOTIFICATION_TYPE[t]?.color || '#64748b'
+  const iconName = resolveIconName(NOTIFICATION_TYPE[t]?.icon, 'bell')
+  return svgIcon(iconName, color)
+}
 function typeLabel(t: string) { return NOTIFICATION_TYPE[t]?.label || '系统' }
 
 async function onTap(msg: Message) {
@@ -103,12 +116,15 @@ onMounted(load)
 .msg-icon {
   width: 72rpx;
   height: 72rpx;
-  border-radius: 12rpx;
+  border-radius: 16rpx;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 36rpx;
   flex-shrink: 0;
+}
+.msg-icon-img {
+  width: 38rpx;
+  height: 38rpx;
 }
 .msg-body {
   flex: 1;

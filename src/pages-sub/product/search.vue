@@ -18,7 +18,7 @@
           <view v-for="c in customers" :key="c.id" class="customer-item" @tap="onPickCustomer(c)">
             <view class="cust-info">
               <text class="shop-name">{{ c.name }}</text>
-              <text class="cust-phone">{{ formatPhone(c.phone) }} · {{ c.town || c.address || '未设置地点' }}</text>
+              <text class="cust-phone">{{ customerMeta(c) }}</text>
             </view>
             <text class="pick-arrow">›</text>
           </view>
@@ -74,6 +74,13 @@ function onPickCustomer(c: Customer) {
   uni.navigateBack()
 }
 
+function customerMeta(c: Customer): string {
+  return [
+    c.phone ? formatPhone(c.phone) : '',
+    c.town || c.address || '未设置地点',
+  ].filter(Boolean).join(' · ')
+}
+
 function goProductDetail(id: number) {
   uni.navigateTo({ url: `/pages-sub/product/detail?id=${id}` })
 }
@@ -83,7 +90,12 @@ function goBack() {
 }
 
 onLoad((opts: any) => {
-  if (opts?.type === 'customer') mode.value = 'customer'
+  if (opts?.type === 'customer') {
+    mode.value = 'customer'
+    uni.setNavigationBarTitle({ title: '选择客户' })
+  } else {
+    uni.setNavigationBarTitle({ title: '搜索商品' })
+  }
   search()
 })
 </script>

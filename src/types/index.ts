@@ -1117,6 +1117,7 @@ export interface SalesRankingItem {
   gmv: Money
   new_customers: number
   estimated_commission: Money
+  is_store?: boolean
 }
 
 /** 排行榜响应：全店汇总 + 各销售排行。 */
@@ -1150,6 +1151,7 @@ export interface Commission {
 export interface SalesDashboard {
   sales_id: number
   sales_name: string
+  is_store?: boolean
   is_active: boolean
   customer_count: number
   as_of_date: string
