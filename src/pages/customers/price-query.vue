@@ -1,8 +1,8 @@
 <template>
   <view class="pq-page">
     <!-- 顶部固定：客户栏 + 搜索栏 -->
-    <view class="top-sticky">
-      <view v-if="selectedCustomer" class="cust-bar">
+    <view v-if="selectedCustomer" class="top-sticky">
+      <view class="cust-bar">
         <view class="cust-main" @tap="openPicker">
           <view class="cust-title-row">
             <text class="cust-name">{{ selectedCustomer.name }}</text>
@@ -18,15 +18,6 @@
           <view class="btn-switch" @tap="openPicker">切换</view>
           <view class="btn-contract" @tap="goExclusivePrices">专属价 ›</view>
         </view>
-      </view>
-      <view v-else class="cust-bar empty" @tap="openPicker">
-        <view class="cust-main">
-          <text class="cust-placeholder">请先选择客户</text>
-          <text class="cust-sub">
-            {{ auth.isAdmin ? '选择客户后查看全部 SKU 实时成交价' : '仅可查询归属自己的客户价格' }}
-          </text>
-        </view>
-        <view class="btn-pick">选客户</view>
       </view>
 
       <view class="search-bar">
@@ -48,7 +39,11 @@
 
     <!-- 未选客户空态 -->
     <view v-if="!selectedCustomer" class="empty-box">
-      <empty-state icon="🏷️" text="请先选择客户，查看该客户各规格成交价" padding="120rpx 40rpx 40rpx" />
+      <empty-state
+        icon="🏷️"
+        :text="auth.isAdmin ? '请先选择客户，查看全部 SKU 实时成交价' : '请先选择归属客户，查看实时成交价'"
+        padding="0 40rpx 36rpx"
+      />
       <view class="empty-pick-btn" @tap="openPicker">选择客户</view>
     </view>
 
@@ -215,6 +210,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import EmptyState from '@/components/EmptyState.vue'
 import { customerApi, priceApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import type { Customer, CustomerPriceRow, PriceSource } from '@/types'
@@ -461,9 +457,6 @@ function onLoadMore() {
   gap: 16rpx;
   padding: 20rpx 24rpx 14rpx;
 }
-.cust-bar.empty {
-  background: #f0f6ff;
-}
 .cust-main {
   flex: 1;
   min-width: 0;
@@ -478,12 +471,6 @@ function onLoadMore() {
   font-size: 30rpx;
   font-weight: 700;
   color: #1f2937;
-}
-.cust-placeholder {
-  display: block;
-  font-size: 28rpx;
-  font-weight: 600;
-  color: $uni-color-primary;
 }
 .lv-tag {
   font-size: 20rpx;
@@ -521,15 +508,6 @@ function onLoadMore() {
   background: #eef4ff;
   padding: 10rpx 20rpx;
   border-radius: 28rpx;
-  font-weight: 500;
-}
-.btn-pick {
-  flex: none;
-  font-size: 24rpx;
-  color: #fff;
-  background: $uni-color-primary;
-  padding: 12rpx 26rpx;
-  border-radius: 30rpx;
   font-weight: 500;
 }
 
@@ -570,9 +548,12 @@ function onLoadMore() {
 
 /* 空态 */
 .empty-box {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
+  padding-bottom: 120rpx;
 }
 .empty-pick-btn {
   padding: 18rpx 56rpx;

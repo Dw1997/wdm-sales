@@ -768,11 +768,28 @@ export const freightApi = {
 }
 
 // ---------- 行政区划 ----------
+export interface ReverseGeocodeResult {
+  province: string
+  city: string
+  district: string
+  town: string
+  detail: string
+  formatted_address: string
+}
+
 export const regionApi = {
   tree: () => request<RegionNode[]>({ url: '/regions/tree', showLoading: false }),
   list: (params: { parent_id?: number; level?: number; keyword?: string; limit?: number } = {}) =>
     request<RegionNode[]>({ url: '/regions', params, showLoading: false }),
   get: (id: number) => request<RegionNode>({ url: `/regions/${id}`, showLoading: false }),
+  /** 逆地理编码：后端统一解析，三端均能拿到乡镇（town）字段。 */
+  reverseGeocode: (lat: number, lng: number) =>
+    request<ReverseGeocodeResult>({
+      url: '/regions/reverse-geocode',
+      params: { lat, lng },
+      showLoading: false,
+      silent: true,
+    }),
 }
 
 // ---------- 订单送达 / 改挂 ----------

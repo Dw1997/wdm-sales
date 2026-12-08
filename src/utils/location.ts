@@ -196,14 +196,34 @@ export function locateCurrentAddress(): Promise<LocateAddressResult> {
         const lat = res.latitude
         const lng = res.longitude
         const rawApp = (res as unknown as { address?: RawAppAddress }).address
-        let parsed = parseAppAddress(rawApp)
 
-        // #ifdef H5
-        if (!parsed.formattedAddress) {
-          const h5 = await reverseGeocodeH5(lat, lng)
-          if (h5) parsed = h5
+        // 优先走后端逆地理编码：三端统一，且能拿到乡镇（town）去匹配 4 级收货地点
+        let parsed: Omit<LocateAddressResult, 'latitude' | 'longitude'> | null = null
+        try {
+          const r = await regionApi.reverseGeocode(lat, lng)
+          if (r && (r.formatted_address || r.detail)) {
+            parsed = {
+              province: r.province || '',
+              city: r.city || '',
+              district: r.district || '',
+              town: r.town || '',
+              detail: r.detail || '',
+              formattedAddress: r.formatted_address || '',
+            }
+          }
+        } catch {
+          /* 后端未配置 Key 或网络波动：静默回退到本地解析 */
         }
-        // #endif
+
+        if (!parsed) {
+          parsed = parseAppAddress(rawApp)
+          // #ifdef H5
+          if (!parsed.formattedAddress) {
+            const h5 = await reverseGeocodeH5(lat, lng)
+            if (h5) parsed = h5
+          }
+          // #endif
+        }
 
         resolve({
           latitude: lat,

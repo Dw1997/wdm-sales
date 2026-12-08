@@ -48,30 +48,29 @@
           class="ord"
           @tap="goDetail(o.id)"
         >
-          <view class="ord-top">
-            <text class="ord-no">{{ o.order_no }}</text>
+          <view class="ord-head">
+            <view class="ord-cust">
+              <text class="cust-name2">{{ o.customer_name }}</text>
+              <text class="ord-mode">· {{ DELIVERY_MODE[o.delivery_mode] || o.delivery_mode }}</text>
+            </view>
             <text class="ord-st" :class="`s-${ORDER_STATUS[o.status]?.type || 'grey'}`">
               {{ ORDER_STATUS[o.status]?.label || o.status }}
             </text>
           </view>
-          <view class="ord-cust">
-            <text class="cust-name2">{{ o.customer_name }}</text>
-            <text class="ord-mode">· {{ DELIVERY_MODE[o.delivery_mode] || o.delivery_mode }}</text>
-          </view>
-          <view class="ord-goods">
-            <text v-for="(it, i) in o.items.slice(0, 2)" :key="i" class="goods-line">
-              {{ it.spu_name }} {{ it.sku_spec }} × {{ formatQty(it.quantity) }}{{ it.unit }}
-            </text>
-            <text v-if="o.items.length > 2" class="goods-more">等 {{ o.items.length }} 个商品</text>
+          <view class="ord-goods-row">
+            <view class="ord-goods">
+              <text v-for="(it, i) in o.items.slice(0, 2)" :key="i" class="goods-line">
+                {{ it.spu_name }} {{ it.sku_spec }} × {{ formatQty(it.quantity) }}{{ it.unit }}
+              </text>
+              <text v-if="o.items.length > 2" class="goods-more">等 {{ o.items.length }} 件</text>
+            </view>
+            <text class="ord-total">{{ formatMoney(o.total_amount) }}</text>
           </view>
           <view class="ord-foot">
-            <text class="ord-time">{{ formatDate(o.created_at) }}</text>
-            <view class="ord-amt">
-              <text class="amt">{{ formatMoney(o.total_amount) }}</text>
-              <text class="due" :class="{ owe: toNum(o.unpaid_amount) > 0 }">
-                {{ toNum(o.unpaid_amount) > 0 ? `未付 ${formatMoney(o.unpaid_amount)}` : '已结清' }}
-              </text>
-            </view>
+            <text class="ord-no">{{ o.order_no }} · {{ formatDate(o.created_at, 'MM-DD HH:mm') }}</text>
+            <text class="due" :class="{ owe: toNum(o.unpaid_amount) > 0 }">
+              {{ toNum(o.unpaid_amount) > 0 ? `未付 ${formatMoney(o.unpaid_amount)}` : '已结清' }}
+            </text>
           </view>
         </view>
       </view>
@@ -249,12 +248,12 @@ onShow(() => {
 }
 .filter-bar {
   background: #fff;
-  margin-top: 14rpx;
-  padding: 14rpx 0 12rpx;
+  padding: 10rpx 0 8rpx;
+  border-bottom: 1rpx solid #edf0f5;
 }
 .chip-row {
   white-space: nowrap;
-  padding: 0 20rpx 10rpx;
+  padding: 0 16rpx 8rpx;
 }
 .chip-line {
   display: flex;
@@ -262,11 +261,11 @@ onShow(() => {
 }
 .chip {
   flex: none;
-  padding: 8rpx 22rpx;
+  padding: 5rpx 18rpx;
   border-radius: 24rpx;
   background: #f2f5f9;
   color: #5f6d82;
-  font-size: 23rpx;
+  font-size: 22rpx;
 }
 .chip.on {
   background: rgba(37, 99, 235, 0.1);
@@ -277,12 +276,12 @@ onShow(() => {
   display: flex;
   align-items: center;
   gap: 12rpx;
-  padding: 0 20rpx;
+  padding: 0 16rpx;
   font-size: 21rpx;
   color: #8d99aa;
 }
 .range {
-  padding: 6rpx 14rpx;
+  padding: 4rpx 12rpx;
   border-radius: 10rpx;
   background: #f7f9fc;
   color: #5b6a80;
@@ -306,23 +305,41 @@ onShow(() => {
 }
 .ord {
   background: #fff;
-  border-radius: 18rpx;
-  padding: 22rpx;
-  margin: 14rpx 20rpx 0;
+  border-radius: 14rpx;
+  padding: 14rpx 18rpx;
+  margin: 10rpx 16rpx 0;
   box-shadow: 0 4rpx 14rpx rgba(22, 35, 58, 0.05);
 }
-.ord-top {
+.ord-head {
   display: flex;
   align-items: center;
-  gap: 10rpx;
+  gap: 12rpx;
 }
-.ord-no {
+.ord-cust {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6rpx;
+  overflow: hidden;
+}
+.cust-name2 {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 27rpx;
+  font-weight: 700;
+  color: #1f2937;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ord-mode {
+  flex: none;
   font-size: 21rpx;
   color: #8d99aa;
-  font-variant-numeric: tabular-nums;
 }
 .ord-st {
-  margin-left: auto;
+  flex: none;
   font-size: 19rpx;
   padding: 3rpx 12rpx;
   border-radius: 6rpx;
@@ -352,66 +369,66 @@ onShow(() => {
   background: rgba(14, 116, 144, 0.1);
   color: #0e7490;
 }
-.ord-cust {
+.ord-goods-row {
   display: flex;
-  align-items: baseline;
-  gap: 8rpx;
-  margin-top: 10rpx;
-}
-.cust-name2 {
-  font-size: 28rpx;
-  font-weight: 600;
-  color: #1f2937;
-}
-.ord-mode {
-  font-size: 21rpx;
-  color: #9aa6b6;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  margin-top: 8rpx;
 }
 .ord-goods {
-  margin-top: 10rpx;
+  flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4rpx;
+  gap: 2rpx;
 }
 .goods-line {
   font-size: 22rpx;
-  color: #6f7d92;
-  line-height: 1.5;
+  color: #5f6d82;
+  line-height: 1.38;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .goods-more {
-  font-size: 21rpx;
-  color: #a3aebd;
-}
-.ord-foot {
-  display: flex;
-  align-items: flex-end;
-  gap: 12rpx;
-  margin-top: 14rpx;
-  padding-top: 14rpx;
-  border-top: 1rpx solid #f4f7fa;
-}
-.ord-time {
-  flex: 1;
   font-size: 20rpx;
-  color: #a3aebd;
+  color: #9aa6b6;
 }
-.ord-amt {
-  text-align: right;
-}
-.amt {
-  display: block;
-  font-size: 29rpx;
+.ord-total {
+  flex: none;
+  font-size: 28rpx;
   font-weight: 700;
   color: #1f2937;
   font-variant-numeric: tabular-nums;
 }
+.ord-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+  margin-top: 8rpx;
+  padding-top: 8rpx;
+  border-top: 1rpx solid #f2f4f8;
+}
+.ord-no {
+  flex: 1;
+  min-width: 0;
+  font-size: 20rpx;
+  color: #9aa6b6;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .due {
-  font-size: 19rpx;
-  color: #a3aebd;
+  flex: none;
+  font-size: 20rpx;
+  color: #9aa6b6;
 }
 .due.owe {
-  color: #c9343d;
-  font-weight: 600;
+  color: #dc2626;
+  font-weight: 700;
 }
 .load-more {
   text-align: center;

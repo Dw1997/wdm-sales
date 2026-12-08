@@ -171,25 +171,29 @@
     {
       "path": "pages/home/approvals/customer",
       "style": {
-        "navigationBarTitleText": "客户审核"
+        "navigationBarTitleText": "客户审核",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/home/approvals/order",
       "style": {
-        "navigationBarTitleText": "订单审批"
+        "navigationBarTitleText": "订单审批",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/home/approvals/credit",
       "style": {
-        "navigationBarTitleText": "调额审批"
+        "navigationBarTitleText": "调额审批",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/home/approvals/return",
       "style": {
-        "navigationBarTitleText": "退货确认"
+        "navigationBarTitleText": "退货确认",
+        "navigationStyle": "custom"
       }
     },
     {

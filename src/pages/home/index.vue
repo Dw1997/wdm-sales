@@ -1,5 +1,6 @@
 <template>
   <view class="home-page">
+    <view class="status-bar-bg" />
     <scroll-view scroll-y class="content">
       <view class="wrap">
         <!-- 身份条 -->
@@ -684,12 +685,18 @@ function needWeb() { uni.showToast({ title: '该待办需在 Web 管理端处理
 </script>
 
 <style lang="scss" scoped>
-.home-page { min-height: 100vh; background: #f4f6f9; }
-.content { height: 100vh; box-sizing: border-box; padding-top: var(--status-bar-height, 0px); }
-/* H5 的 tabBar 是 fixed 覆盖层，滚动区要减掉它的高度（小程序 tabBar 不占视口，不用减） */
+.home-page { height: 100vh; display: flex; flex-direction: column; background: #f4f6f9; }
+/* H5 的 tabBar 是 fixed 覆盖层，整页容器要减掉它的高度（小程序 tabBar 不占视口，不用减） */
 /* #ifdef H5 */
-.content { height: calc(100vh - 50px); }
+.home-page { height: calc(100vh - 50px); }
 /* #endif */
+.status-bar-bg {
+  flex: none;
+  width: 100%;
+  height: var(--status-bar-height, 0px);
+  background: $uni-color-primary;
+}
+.content { flex: 1; min-height: 0; height: 0; box-sizing: border-box; }
 .wrap { padding: 0 16rpx 160rpx; }
 
 /* 身份条 */

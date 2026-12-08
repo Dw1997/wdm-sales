@@ -1,5 +1,6 @@
 <template>
   <view class="me-page">
+    <view class="status-bar-bg" />
     <scroll-view scroll-y="true" class="content">
       <view class="profile-card">
         <view class="avatar">{{ auth.userInitial }}</view>
@@ -220,19 +221,28 @@ onMounted(loadQrcode)
 
 <style lang="scss" scoped>
 .me-page {
-  min-height: 100vh;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
   background: #f5f5f7;
 }
-.content {
-  height: 100vh;
-  box-sizing: border-box;
-  padding-top: var(--status-bar-height, 0px);
-}
 /* #ifdef H5 */
-.content {
+.me-page {
   height: calc(100vh - 50px);
 }
 /* #endif */
+.status-bar-bg {
+  flex: none;
+  width: 100%;
+  height: var(--status-bar-height, 0px);
+  background: $uni-color-primary;
+}
+.content {
+  flex: 1;
+  min-height: 0;
+  height: 0;
+  box-sizing: border-box;
+}
 .profile-card {
   background: linear-gradient(135deg, #2563eb, #1d4ed8);
   margin: 12rpx 16rpx;
