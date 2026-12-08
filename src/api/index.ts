@@ -68,6 +68,7 @@ import type {
   RouteTripOrder,
   RouteTripSaveResult,
   SalesDashboard,
+  SalesNoteTemplateResponse,
   SalesOption,
   SalesPerformance,
   SalesRanking,
@@ -646,6 +647,13 @@ export const dashboardApi = {
       params: refresh ? { refresh: true } : undefined,
       showLoading: false,
     }),
+}
+
+// ---------- 系统参数 ----------
+export const systemApi = {
+  /** 销售单模板（只读，销售与管理员共用，system.md「销售单模板」）。 */
+  salesNoteTemplate: () =>
+    request<SalesNoteTemplateResponse>({ url: '/system/sales-note-template', showLoading: false }),
 }
 
 // ---------- 出车 / 线路（delivery.md） ----------

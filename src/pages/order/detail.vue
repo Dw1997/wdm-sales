@@ -190,6 +190,11 @@
     <view v-if="order" class="bottom-bar">
       <button class="btn ghost" @tap="onRepurchase">再来一单</button>
       <button
+        v-if="canShowSalesNote"
+        class="btn primary"
+        @tap="salesNoteVisible = true"
+      >销售单</button>
+      <button
         v-if="order.status === 'delivered'"
         class="btn outline"
         @tap="goReturn"
@@ -200,12 +205,15 @@
         @tap="onCancel"
       >取消订单</button>
     </view>
+
+    <SalesNoteModal v-model:show="salesNoteVisible" :order="order" />
   </view>
 </template>
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
+import SalesNoteModal from '@/components/SalesNoteModal.vue'
 import { orderApi, priceApi, skuApi } from '@/api'
 import { useAuthStore } from '@/stores/auth'
 import { useCartStore } from '@/stores/cart'
@@ -216,6 +224,7 @@ import type { Order, Sku } from '@/types'
 const auth = useAuthStore()
 const order = ref<Order | null>(null)
 const cart = useCartStore()
+const salesNoteVisible = ref(false)
 
 function formatRate(rate: string | number | null | undefined) {
   if (rate == null || rate === '') return ''
@@ -244,6 +253,9 @@ const headClass = computed(() => {
 const phone = computed(() => order.value?.customer_phone || '')
 const canCancel = computed(() =>
   ['pending', 'pending_approval', 'delivering'].includes(order.value?.status || ''),
+)
+const canShowSalesNote = computed(
+  () => Boolean(order.value) && !['cancelled', 'rejected'].includes(order.value!.status),
 )
 
 function callCustomer() {
@@ -652,6 +664,10 @@ onLoad((opts: any) => {
 .btn.ghost {
   background: #f3f6fa;
   color: #5b6a80;
+}
+.btn.primary {
+  background: $uni-color-primary;
+  color: #ffffff;
 }
 .btn.outline {
   background: #fff;

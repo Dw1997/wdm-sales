@@ -380,17 +380,21 @@ async function onSubmit() {
       icon: pendingApproval ? 'none' : 'success',
     })
     if (result.warnings?.length) {
-      setTimeout(() => {
+      await new Promise<void>((resolve) =>
         uni.showModal({
           title: '提示',
-          content: result.warnings.map((w) => w.message || w.code).join('\n'),
+          content: result.warnings!.map((w) => w.message || w.code).join('\n'),
           showCancel: false,
-        })
+          success: () => resolve(),
+          fail: () => resolve(),
+        }),
+      )
+      uni.redirectTo({ url: `/pages/order/detail?id=${orderId}` })
+    } else {
+      setTimeout(() => {
+        uni.redirectTo({ url: `/pages/order/detail?id=${orderId}` })
       }, 600)
     }
-    setTimeout(() => {
-      uni.redirectTo({ url: `/pages/order/detail?id=${orderId}` })
-    }, 800)
   } finally {
     submitting.value = false
   }

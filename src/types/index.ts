@@ -1509,3 +1509,12 @@ export interface PurchasePlanToReceiptsResult {
   receipts: PurchaseReceipt[]
   warnings: Warn[]
 }
+
+// ---------- 系统参数 ----------
+/** `GET /system/sales-note-template`：销售单打印模板只读配置（销售与管理员共用）。 */
+export interface SalesNoteTemplateResponse {
+  shop_name: string
+  shop_phone: string
+  shop_address: string
+  template: unknown | null
+}
