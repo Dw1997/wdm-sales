@@ -391,6 +391,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import { useAuthStore } from '@/stores/auth'
 import { purchaseApi, spuApi, vendorApi } from '@/api'
 import { PURCHASE_SOURCE_TYPE, PURCHASE_STATUS } from '@/utils/dict'
+import { matchAnyPinyin } from '@/utils/pinyin'
 import { formatDate, formatMoney, toNum, ymd } from '@/utils/format'
 import type {
   BatchConfirmPickupItemPayload,
@@ -838,13 +839,11 @@ const vendors = ref<Vendor[]>([])
 let vendorsLoaded = false
 
 const filteredVendors = computed(() => {
-  const kw = vendorKeyword.value.trim().toLowerCase()
+  const kw = vendorKeyword.value.trim()
   if (!kw) return vendors.value
-  return vendors.value.filter((v) => {
-    const name = (v.name || '').toLowerCase()
-    const phone = `${v.phone || ''} ${v.contact_phone || ''}`
-    return name.includes(kw) || phone.includes(kw)
-  })
+  return vendors.value.filter((v) =>
+    matchAnyPinyin([v.name, v.contact_name, v.phone, v.contact_phone], kw),
+  )
 })
 
 function vendorSub(v: Vendor) {
