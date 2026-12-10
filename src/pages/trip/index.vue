@@ -86,8 +86,32 @@
             </view>
           </view>
 
+          <view v-if="looseRouteOrders.length" class="loose">
+            <view class="loose-hd">未挂趟次的跟车订单（{{ looseRouteOrders.length }} 单）</view>
+            <view v-for="o in looseRouteOrders" :key="o.id" class="tcard" @tap="openOrder(o)">
+              <view class="hd">
+                <text class="name">{{ o.customer_name }}</text>
+                <text class="pill" :class="o.status === 'delivered' ? 'st-done' : 'st-planned'">
+                  {{ o.status === 'delivered' ? '已送达' : '待排车' }}
+                </text>
+                <text class="loose-amt">
+                  {{ formatMoney(o.status === 'delivered' ? (o.delivered_amount ?? o.total_amount) : o.total_amount) }}
+                </text>
+              </view>
+              <view class="meta">
+                <text>{{ o.order_no }}</text>
+                <text class="dot">·</text>
+                <text>{{ formatDate(o.delivered_at || o.created_at, 'MM-DD HH:mm') }}</text>
+              </view>
+              <view class="foot">
+                <text class="foot-sum">{{ o.status === 'delivered' ? '未挂趟次，已送达' : '未排车，待安排送货' }}</text>
+                <text class="foot-go" @tap.stop="openOrder(o)">查看详情 ›</text>
+              </view>
+            </view>
+          </view>
+
           <empty-state
-            v-if="!loading && !groups.length"
+            v-if="!loading && !groups.length && !looseRouteOrders.length"
             icon="🚚"
             text="近期没有出车安排"
             :action="canPlan ? '去安排出车' : ''"
@@ -114,7 +138,7 @@
           </view>
         </template>
 
-        <!-- 板块二：物流交车（直接展示今天/明天批次，点击直达交车页） -->
+        <!-- 板块二：物流交车（今天/明天/昨天三日筛选，昨日未交车顺延至今天，未交车排上面） -->
         <template v-else-if="activeTab === 'freight'">
           <view class="dtabs">
             <view class="dtab" :class="{ on: freightDay === 0 }" @tap="freightDay = 0">
@@ -125,6 +149,10 @@
               <text class="dtab-t">明天</text>
               <text class="dtab-s">{{ cnDate(tomorrowStr) }}</text>
             </view>
+            <view class="dtab" :class="{ on: freightDay === -1 }" @tap="freightDay = -1">
+              <text class="dtab-t">昨天</text>
+              <text class="dtab-s">{{ cnDate(yesterdayStr) }}</text>
+            </view>
           </view>
 
           <view v-for="s in freightDayList" :key="s.id" class="tcard" @tap="goFreight(s.id)">
@@ -133,6 +161,7 @@
               <text v-if="s.schedule_label || s.depart_time" class="pill auto">
                 {{ s.schedule_label ? `${s.schedule_label} ` : '' }}{{ s.depart_time }}
               </text>
+              <text v-if="s.ship_date < todayStr && s.status === 'open'" class="pill st-carry">昨日未交车</text>
               <text class="pill" :class="s.status === 'open' ? 'st-delivering' : 'st-finished'">
                 {{ s.status === 'open' ? '待交车' : '已交车' }}
               </text>
@@ -168,19 +197,45 @@
             </view>
           </view>
 
+          <view v-if="freightDayLooseOrders.length" class="loose">
+            <view class="loose-hd">未挂批次的物流单（{{ freightDayLooseOrders.length }} 单）</view>
+            <view v-for="o in freightDayLooseOrders" :key="o.id" class="tcard" @tap="openOrder(o)">
+              <view class="hd">
+                <text class="name">{{ o.customer_name }}</text>
+                <text v-if="o.status !== 'delivered' && (o.created_at || '').slice(0, 10) < todayStr" class="pill st-carry">
+                  昨日未送达
+                </text>
+                <text class="pill" :class="o.status === 'delivered' ? 'st-done' : 'st-planned'">
+                  {{ o.status === 'delivered' ? '已送达' : '待配送' }}
+                </text>
+                <text class="loose-amt">
+                  {{ formatMoney(o.status === 'delivered' ? (o.delivered_amount ?? o.total_amount) : o.total_amount) }}
+                </text>
+              </view>
+              <view class="meta">
+                <text>{{ o.order_no }}</text>
+                <text class="dot">·</text>
+                <text>{{ formatDate(o.delivered_at || o.created_at, 'MM-DD HH:mm') }}</text>
+                <template v-if="o.freight_mode !== 'none' && Number(o.freight_cost) > 0">
+                  <text class="dot">·</text>
+                  <text>运费 {{ formatMoney(o.freight_cost) }}</text>
+                </template>
+              </view>
+              <view class="foot">
+                <text class="foot-sum">{{ o.status === 'delivered' ? '未挂批次，已送达' : '未排批次，待配送' }}</text>
+                <text class="foot-go" @tap.stop="openOrder(o)">查看详情 ›</text>
+              </view>
+            </view>
+          </view>
+
           <empty-state
-            v-if="!loading && !freightDayList.length"
+            v-if="!loading && !freightDayList.length && !freightDayLooseOrders.length"
             icon="🚛"
-            :text="freightDay === 0 ? '今天没有物流批次' : '明天还没有排批次'"
+            :text="freightEmptyText"
             padding="80rpx 32rpx"
           />
 
           <view v-if="freightTail" class="tail">{{ freightTail }}</view>
-
-          <view class="fpast">
-            <text class="fpast-day">昨天 · {{ cnDate(yesterdayStr) }}</text>
-            <text class="fpast-sum">{{ freightPastSummary }}</text>
-          </view>
 
           <view class="fnotice">
             <text class="fnotice-t">交车后这些订单算送达</text>
@@ -196,6 +251,9 @@
           mode="local"
           :pending-orders="localPending"
           :done-orders="localDone"
+          :today-str="todayStr"
+          :tomorrow-str="tomorrowStr"
+          :yesterday-str="yesterdayStr"
           :loading="loading"
           :is-admin="auth.isAdmin"
           @delivered="load"
@@ -207,6 +265,9 @@
           mode="pickup"
           :pending-orders="pickupPending"
           :done-orders="pickupDone"
+          :today-str="todayStr"
+          :tomorrow-str="tomorrowStr"
+          :yesterday-str="yesterdayStr"
           :loading="loading"
           :is-admin="auth.isAdmin"
           @delivered="load"
@@ -223,7 +284,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import DirectDeliverList from '@/components/DirectDeliverList.vue'
 import { useAuthStore } from '@/stores/auth'
 import { deliveryApi, freightApi, orderApi } from '@/api'
-import { clockOf, cnDate, dayDiff, dayLabel, formatMoney, timeLeft, ymd } from '@/utils/format'
+import { clockOf, cnDate, dayDiff, dayLabel, formatDate, formatMoney, timeLeft, ymd } from '@/utils/format'
 import { TRIP_STATUS } from '@/utils/dict'
 import type { FreightShipment, Order, RouteTrip, RouteTripStatus } from '@/types'
 
@@ -238,18 +299,20 @@ interface DayGroup {
 
 const auth = useAuthStore()
 
-const todayStr = ymd(0)
-const tomorrowStr = ymd(1)
-const yesterdayStr = ymd(-1)
+const todayStr = ref(ymd(0))
+const tomorrowStr = ref(ymd(1))
+const yesterdayStr = ref(ymd(-1))
 
 const activeTab = ref<SectionTab>('route')
-const freightDay = ref<0 | 1>(0)
+const freightDay = ref<0 | 1 | -1>(0)
 const trips = ref<RouteTrip[]>([])
 const shipments = ref<FreightShipment[]>([])
 const localPending = ref<Order[]>([])
 const localDone = ref<Order[]>([])
 const pickupPending = ref<Order[]>([])
 const pickupDone = ref<Order[]>([])
+const looseFreightOrders = ref<Order[]>([])
+const looseRouteOrders = ref<Order[]>([])
 const loading = ref(true)
 const refreshing = ref(false)
 const showPast = ref(false)
@@ -269,27 +332,78 @@ const activeTripCount = computed(
 )
 
 const openFreightCount = computed(
-  () => shipments.value.filter((s) => s.ship_date === todayStr && s.status === 'open').length,
+  () =>
+    shipments.value.filter(
+      (s) =>
+        (s.ship_date === todayStr.value || s.ship_date === yesterdayStr.value) &&
+        s.status === 'open',
+    ).length,
 )
 
-const freightDayList = computed(() =>
-  shipments.value.filter((s) => s.ship_date === (freightDay.value === 0 ? todayStr : tomorrowStr)),
-)
+const freightDayList = computed(() => {
+  const today = todayStr.value
+  const tomorrow = tomorrowStr.value
+  const yesterday = yesterdayStr.value
+  let list: FreightShipment[]
+  if (freightDay.value === 0) {
+    list = shipments.value.filter(
+      (s) => s.ship_date === today || (s.ship_date === yesterday && s.status === 'open'),
+    )
+  } else if (freightDay.value === 1) {
+    list = shipments.value.filter((s) => s.ship_date === tomorrow)
+  } else {
+    list = shipments.value.filter((s) => s.ship_date === yesterday && s.status !== 'open')
+  }
+  return list.slice().sort((a, b) => {
+    const rank = (s: FreightShipment) => (s.status === 'open' ? 0 : 1)
+    return rank(a) - rank(b)
+  })
+})
 
-const freightPastSummary = computed(() => {
-  const past = shipments.value.filter((s) => s.ship_date < todayStr)
-  if (!past.length) return '暂无交车记录'
-  const orders = past.reduce((sum, b) => sum + b.order_count, 0)
-  return `已交车 ${orders} 单`
+const freightDayLooseOrders = computed(() => {
+  const today = todayStr.value
+  const tomorrow = tomorrowStr.value
+  const yesterday = yesterdayStr.value
+  let list: Order[]
+  if (freightDay.value === 0) {
+    list = looseFreightOrders.value.filter((o) => {
+      if (o.status === 'delivered') {
+        return (o.delivered_at || o.created_at).slice(0, 10) === today
+      }
+      return (o.created_at || '').slice(0, 10) <= today
+    })
+  } else if (freightDay.value === 1) {
+    list = looseFreightOrders.value.filter((o) => {
+      if (o.status === 'delivered') {
+        return (o.delivered_at || o.created_at).slice(0, 10) === tomorrow
+      }
+      return (o.created_at || '').slice(0, 10) === tomorrow
+    })
+  } else {
+    list = looseFreightOrders.value.filter(
+      (o) =>
+        o.status === 'delivered' && (o.delivered_at || o.created_at).slice(0, 10) === yesterday,
+    )
+  }
+  return list.slice().sort((a, b) => {
+    const rank = (o: Order) => (o.status === 'delivered' ? 1 : 0)
+    return rank(a) - rank(b)
+  })
+})
+
+const freightEmptyText = computed(() => {
+  if (freightDay.value === 0) return '今天没有物流批次'
+  if (freightDay.value === 1) return '明天还没有排批次'
+  return '昨天没有已交车记录'
 })
 
 const freightTail = computed(() => {
   const list = freightDayList.value
   if (!list.length) return freightDay.value === 0 ? '今天还没有批次，截单前由 Web 端排批次' : ''
   const open = list.filter((b) => b.status === 'open').length
-  return freightDay.value === 0
-    ? `${open} 个批次待交车，交车后算送达`
-    : `明天共 ${list.length} 个批次`
+  if (freightDay.value === 0) return `${open} 个批次待交车，交车后算送达`
+  if (freightDay.value === 1) return `明天共 ${list.length} 个批次`
+  return `昨天共已交车 ${list.length} 个批次`
 })
 
 const segTabs = computed(() => [
@@ -360,35 +474,65 @@ function goText(t: RouteTrip): string {
   return '去询单'
 }
 
-function isDeliveredToday(o: Order, todayStr: string): boolean {
-  const ts = o.delivered_at || o.created_at || ''
-  return ts.slice(0, 10) === todayStr
-}
-
 async function load() {
   loading.value = true
   const curToday = ymd(0)
+  const curTomorrow = ymd(1)
+  const curYesterday = ymd(-1)
+  todayStr.value = curToday
+  tomorrowStr.value = curTomorrow
+  yesterdayStr.value = curYesterday
+  const isThreeDay = (d: string) => d === curYesterday || d === curToday || d === curTomorrow
+  const doneDay = (o: Order) => (o.delivered_at || o.created_at || '').slice(0, 10)
   try {
-    const [tripRes, freightRes, localPendingRes, localDoneRes, pickupPendingRes, pickupDoneRes] =
-      await Promise.all([
-        deliveryApi.listTrips({
-          date_from: ymd(-7),
-          date_to: ymd(30),
-          page_size: 100,
-          order_by: 'trip_date',
-        }),
-        freightApi.list({ date_from: ymd(-1), date_to: ymd(1), page_size: 100 }).catch(() => null),
-        orderApi.list({ delivery_mode: 'local', status: 'pending', page_size: 100 }).catch(() => null),
-        orderApi.list({ delivery_mode: 'local', status: 'delivered', page_size: 50 }).catch(() => null),
-        orderApi.list({ delivery_mode: 'pickup', status: 'pending', page_size: 100 }).catch(() => null),
-        orderApi.list({ delivery_mode: 'pickup', status: 'delivered', page_size: 50 }).catch(() => null),
-      ])
+    const [
+      tripRes,
+      freightRes,
+      localPendingRes,
+      localDoneRes,
+      pickupPendingRes,
+      pickupDoneRes,
+      freightPendingRes,
+      freightDoneRes,
+      routePendingRes,
+      routeDoneRes,
+    ] = await Promise.all([
+      deliveryApi.listTrips({
+        date_from: ymd(-7),
+        date_to: ymd(30),
+        page_size: 100,
+        order_by: 'trip_date',
+      }),
+      freightApi.list({ date_from: curYesterday, date_to: curTomorrow, page_size: 100 }).catch(() => null),
+      orderApi.list({ delivery_mode: 'local', status: 'pending', page_size: 100 }).catch(() => null),
+      orderApi.list({ delivery_mode: 'local', status: 'delivered', page_size: 100 }).catch(() => null),
+      orderApi.list({ delivery_mode: 'pickup', status: 'pending', page_size: 100 }).catch(() => null),
+      orderApi.list({ delivery_mode: 'pickup', status: 'delivered', page_size: 100 }).catch(() => null),
+      orderApi.list({ delivery_mode: 'freight', status: 'pending', page_size: 100 }).catch(() => null),
+      orderApi.list({ delivery_mode: 'freight', status: 'delivered', page_size: 100 }).catch(() => null),
+      orderApi.list({ delivery_mode: 'route', status: 'pending', page_size: 100 }).catch(() => null),
+      orderApi.list({ delivery_mode: 'route', status: 'delivered', page_size: 50 }).catch(() => null),
+    ])
     trips.value = tripRes.items
     if (freightRes) shipments.value = freightRes.items
     if (localPendingRes) localPending.value = localPendingRes.items
-    if (localDoneRes) localDone.value = localDoneRes.items.filter((o) => isDeliveredToday(o, curToday))
+    if (localDoneRes) localDone.value = localDoneRes.items.filter((o) => isThreeDay(doneDay(o)))
     if (pickupPendingRes) pickupPending.value = pickupPendingRes.items
-    if (pickupDoneRes) pickupDone.value = pickupDoneRes.items.filter((o) => isDeliveredToday(o, curToday))
+    if (pickupDoneRes) pickupDone.value = pickupDoneRes.items.filter((o) => isThreeDay(doneDay(o)))
+
+    const freightPending = (freightPendingRes?.items || []).filter(
+      (o) => o.freight_shipment_id == null,
+    )
+    const freightDone = (freightDoneRes?.items || []).filter(
+      (o) => o.freight_shipment_id == null && isThreeDay(doneDay(o)),
+    )
+    looseFreightOrders.value = [...freightPending, ...freightDone]
+
+    const routePending = (routePendingRes?.items || []).filter((o) => o.route_trip_id == null)
+    const routeDone = (routeDoneRes?.items || []).filter(
+      (o) => o.route_trip_id == null && (doneDay(o) === curToday || doneDay(o) === curTomorrow),
+    )
+    looseRouteOrders.value = [...routePending, ...routeDone]
   } catch {
     /* 保留上一次数据 */
   } finally {
@@ -418,6 +562,10 @@ function openTrip(t: RouteTrip) {
     return
   }
   uni.navigateTo({ url: `/pages/trip/call-list?id=${id}` })
+}
+
+function openOrder(o: Order) {
+  uni.navigateTo({ url: `/pages/order/detail?id=${o.id}` })
 }
 
 function goFreight(id?: number) {
@@ -554,6 +702,13 @@ async function cancelTrip(t: RouteTrip) {
 .st-delivering { background: #fff2dd; color: #a96a10; }
 .st-finished { background: #f0f2f5; color: #77849a; }
 .st-cancelled { background: #ffecee; color: #bc3742; }
+.st-carry { background: #ffecee; color: #bc3742; }
+.st-done { background: #e6f7ee; color: #1a9a5b; }
+
+/* 未挂批次/趟次的散单 */
+.loose { margin-top: 8rpx; }
+.loose-hd { padding: 16rpx 8rpx 12rpx; font-size: 23rpx; font-weight: 600; color: #64738a; }
+.loose-amt { flex: none; font-size: 27rpx; font-weight: 600; color: #e5484d; }
 
 .stops { display: flex; align-items: flex-start; gap: 6rpx; margin-top: 12rpx; }
 .pin { font-size: 20rpx; line-height: 1.5; }
@@ -596,12 +751,6 @@ async function cancelTrip(t: RouteTrip) {
 .fcut { display: flex; align-items: center; gap: 8rpx; margin-top: 12rpx; font-size: 21rpx; color: #a96a10; }
 .fcut.over { color: #8894a5; }
 .fcut-t { flex: 1; min-width: 0; }
-.fpast {
-  display: flex; align-items: center; justify-content: space-between;
-  background: #fff; border-radius: 18rpx; padding: 22rpx 24rpx; margin-top: 16rpx;
-}
-.fpast-day { font-size: 24rpx; color: #2f3b4d; }
-.fpast-sum { font-size: 22rpx; color: #8894a5; }
 .fnotice {
   margin-top: 16rpx; padding: 20rpx 24rpx; border-radius: 18rpx; background: #edf1f7;
 }

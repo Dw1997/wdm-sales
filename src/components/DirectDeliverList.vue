@@ -1,28 +1,38 @@
 <template>
   <view class="direct-list">
-    <view class="sub-tabs">
-      <view class="sub-tab" :class="{ on: tab === 'pending' }" @tap="tab = 'pending'">
-        <text>{{ pendingLabel }}</text>
-        <text class="sub-n">{{ pendingOrders.length }}</text>
+    <view class="dtabs">
+      <view class="dtab" :class="{ on: day === 0 }" @tap="day = 0">
+        <text class="dtab-t">今天</text>
+        <text class="dtab-s">{{ cnDate(todayStr) }}</text>
       </view>
-      <view class="sub-tab" :class="{ on: tab === 'done' }" @tap="tab = 'done'">
-        <text>{{ doneLabel }}</text>
-        <text class="sub-n">{{ doneOrders.length }}</text>
+      <view class="dtab" :class="{ on: day === 1 }" @tap="day = 1">
+        <text class="dtab-t">明天</text>
+        <text class="dtab-s">{{ cnDate(tomorrowStr) }}</text>
+      </view>
+      <view class="dtab" :class="{ on: day === -1 }" @tap="day = -1">
+        <text class="dtab-t">昨天</text>
+        <text class="dtab-s">{{ cnDate(yesterdayStr) }}</text>
       </view>
     </view>
 
     <view v-if="loading && !currentList.length" class="loading-tip">加载中…</view>
 
-    <view v-for="o in currentList" :key="o.id" class="ocard" @tap="toggle(o)">
+    <view v-for="o in currentList" :key="o.id" class="ocard" :class="{ done: isDone(o) }" @tap="toggle(o)">
       <view class="hd">
         <view class="nm">
           <view class="name-row">
             <text class="cname">{{ o.customer_name }}</text>
+            <text v-if="isCarryOver(o)" class="pill st-carry">昨日未{{ actionWord }}</text>
+            <text class="pill" :class="isDone(o) ? 'st-done' : 'st-pending'">
+              {{ isDone(o) ? `已${actionWord}` : `待${actionWord}` }}
+            </text>
             <view v-if="o.customer_phone" class="tel-btn" @tap.stop="callPhone(o.customer_phone)">📞 电话</view>
           </view>
-          <text class="ono">{{ o.order_no }} · {{ formatDate(o.created_at, 'MM-DD HH:mm') }}</text>
+          <text class="ono">
+            {{ o.order_no }} · {{ formatDate(isDone(o) ? (o.delivered_at || o.created_at) : o.created_at, 'MM-DD HH:mm') }}
+          </text>
         </view>
-        <text class="amt">{{ formatMoney(tab === 'done' ? (o.delivered_amount ?? o.total_amount) : o.total_amount) }}</text>
+        <text class="amt">{{ formatMoney(isDone(o) ? (o.delivered_amount ?? o.total_amount) : o.total_amount) }}</text>
       </view>
 
       <view v-if="o.remark" class="remark">备注：{{ o.remark }}</view>
@@ -30,7 +40,7 @@
       <view v-if="openId === o.id" class="body" @tap.stop>
         <view v-if="detailLoadingId === o.id" class="loading-tip">加载订单明细中…</view>
         <template v-else-if="itemsOf(o).length">
-          <view v-if="tab === 'pending' && o.pending_price_adjustment" class="adj-banner">
+          <view v-if="!isDone(o) && o.pending_price_adjustment" class="adj-banner">
             <text class="adj-t">改价审批中（暂不可确认{{ actionWord }}）</text>
             <text class="adj-s">
               申请人：{{ o.pending_price_adjustment?.applicant_name || '—' }}
@@ -39,21 +49,37 @@
           </view>
 
           <view v-for="it in itemsOf(o)" :key="it.id" class="line">
-            <view class="line-nm">
-              <text class="ln">{{ it.spu_name }}</text>
-              <text class="ls">{{ it.sku_spec || '—' }} · {{ it.unit }} · {{ formatMoney(it.unit_price) }}</text>
-            </view>
-            <template v-if="canEditQty(o)">
-              <text class="line-q">下单 {{ formatQty(it.quantity) }}</text>
-              <view class="stepper">
-                <view class="step" @tap="stepQty(it, -1)">−</view>
-                <text class="q" :class="{ small: qtyOf(it) < toNum(it.quantity) }">{{ formatQty(qtyOf(it)) }}</text>
-                <view class="step" @tap="stepQty(it, 1)">+</view>
+            <view class="line-main">
+              <view class="line-hd">
+                <text class="ln">{{ it.spu_name }}</text>
+                <text v-if="it.sku_spec && it.sku_spec !== it.unit" class="ls">{{ it.sku_spec }}</text>
               </view>
-            </template>
-            <text v-else class="line-q">
-              {{ tab === 'done' ? '实送' : '下单' }} {{ formatQty(tab === 'done' ? (it.delivered_quantity ?? it.quantity) : it.quantity) }}
-            </text>
+              <view class="line-calc">
+                <text class="price">{{ formatMoney(it.unit_price) }}/{{ it.unit }}</text>
+                <text class="op">×</text>
+                <template v-if="canEditQty(o)">
+                  <text class="qty">{{ formatQty(qtyOf(it)) }}</text>
+                  <text class="tip">
+                    （{{ qtyOf(it) !== toNum(it.quantity) ? `下单 ${formatQty(it.quantity)} · 实送 ${formatQty(qtyOf(it))}` : `实送 ${formatQty(qtyOf(it))}` }}）
+                  </text>
+                </template>
+                <template v-else-if="isDone(o)">
+                  <text class="qty">{{ formatQty(it.delivered_quantity ?? it.quantity) }}</text>
+                  <text class="tip">（实送 {{ formatQty(it.delivered_quantity ?? it.quantity) }}）</text>
+                </template>
+                <template v-else>
+                  <text class="qty">{{ formatQty(it.quantity) }}</text>
+                  <text class="tip">（下单 {{ formatQty(it.quantity) }}）</text>
+                </template>
+                <text class="eq">=</text>
+                <text class="total">{{ formatMoney(lineAmount(it, o)) }}</text>
+              </view>
+            </view>
+            <view v-if="canEditQty(o)" class="stepper">
+              <view class="step" @tap="stepQty(it, -1)">−</view>
+              <text class="q" :class="{ small: qtyOf(it) < toNum(it.quantity) }">{{ formatQty(qtyOf(it)) }}</text>
+              <view class="step" @tap="stepQty(it, 1)">+</view>
+            </view>
           </view>
 
           <template v-if="canEditQty(o)">
@@ -83,7 +109,7 @@
 
       <view class="foot">
         <text class="detail-link" @tap.stop="goDetail(o.id)">订单详情 ›</text>
-        <view v-if="tab === 'pending' && isAdmin" class="foot-r">
+        <view v-if="!isDone(o) && isAdmin" class="foot-r">
           <text v-if="o.pending_price_adjustment" class="adj-tag">改价审批中</text>
           <template v-else>
             <view class="op-btn" @tap.stop="toggle(o)">{{ openId === o.id ? '收起' : '调数量' }}</view>
@@ -112,13 +138,18 @@
 import { computed, reactive, ref } from 'vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { deliveryOrderApi, orderApi } from '@/api'
-import { formatDate, formatMoney, formatQty, toNum } from '@/utils/format'
+import { cnDate, formatDate, formatMoney, formatQty, toNum } from '@/utils/format'
 import type { Order, OrderItem } from '@/types'
+
+type DayOffset = 0 | 1 | -1
 
 const props = defineProps<{
   mode: 'local' | 'pickup'
   pendingOrders: Order[]
   doneOrders: Order[]
+  todayStr: string
+  tomorrowStr: string
+  yesterdayStr: string
   loading: boolean
   isAdmin: boolean
 }>()
@@ -127,7 +158,7 @@ const emit = defineEmits<{
   delivered: []
 }>()
 
-const tab = ref<'pending' | 'done'>('pending')
+const day = ref<DayOffset>(0)
 const openId = ref<number | null>(null)
 const detailLoadingId = ref<number | null>(null)
 const submittingId = ref<number | null>(null)
@@ -135,16 +166,45 @@ const detailMap = reactive<Record<number, Order>>({})
 const qtyMap = reactive<Record<number, number>>({})
 
 const actionWord = computed(() => (props.mode === 'pickup' ? '自提' : '送达'))
-const pendingLabel = computed(() => (props.mode === 'pickup' ? '待自提' : '待送达'))
-const doneLabel = computed(() => (props.mode === 'pickup' ? '今日已自提' : '今日已送达'))
 
-const currentList = computed(() => (tab.value === 'pending' ? props.pendingOrders : props.doneOrders))
+function isDone(o: Order): boolean {
+  return o.status === 'delivered'
+}
+
+function orderDate(o: Order): string {
+  return (o.created_at || '').slice(0, 10)
+}
+
+function doneDate(o: Order): string {
+  return (o.delivered_at || o.created_at || '').slice(0, 10)
+}
+
+function isCarryOver(o: Order): boolean {
+  return !isDone(o) && orderDate(o) < props.todayStr
+}
+
+const currentList = computed(() => {
+  if (day.value === 0) {
+    const pending = props.pendingOrders.filter((o) => orderDate(o) <= props.todayStr)
+    const done = props.doneOrders.filter((o) => doneDate(o) === props.todayStr)
+    return [...pending, ...done]
+  }
+  if (day.value === 1) {
+    const pending = props.pendingOrders.filter((o) => orderDate(o) === props.tomorrowStr)
+    const done = props.doneOrders.filter((o) => doneDate(o) === props.tomorrowStr)
+    return [...pending, ...done]
+  }
+  return props.doneOrders.filter((o) => doneDate(o) === props.yesterdayStr)
+})
 
 const emptyText = computed(() => {
-  if (tab.value === 'pending') {
-    return props.mode === 'pickup' ? '暂无待自提订单' : '暂无待送达的城区自送订单'
+  if (day.value === 0) {
+    return props.mode === 'pickup' ? '今天暂无自提订单' : '今天暂无城区自送订单'
   }
-  return props.mode === 'pickup' ? '今天还没有已自提订单' : '今天还没有已送达的城区自送订单'
+  if (day.value === 1) {
+    return props.mode === 'pickup' ? '明天暂无自提订单' : '明天暂无城区自送订单'
+  }
+  return props.mode === 'pickup' ? '昨天没有已自提订单' : '昨天没有已送达的城区自送订单'
 })
 
 function itemsOf(o: Order): OrderItem[] {
@@ -152,11 +212,20 @@ function itemsOf(o: Order): OrderItem[] {
 }
 
 function canEditQty(o: Order): boolean {
-  return tab.value === 'pending' && props.isAdmin && !o.pending_price_adjustment
+  return !isDone(o) && props.isAdmin && !o.pending_price_adjustment
 }
 
 function qtyOf(it: OrderItem): number {
   return qtyMap[it.id] !== undefined ? qtyMap[it.id] : toNum(it.quantity)
+}
+
+function lineQty(it: OrderItem, o: Order): number {
+  if (canEditQty(o)) return qtyOf(it)
+  return isDone(o) ? toNum(it.delivered_quantity ?? it.quantity) : toNum(it.quantity)
+}
+
+function lineAmount(it: OrderItem, o: Order): number {
+  return lineQty(it, o) * toNum(it.unit_price)
 }
 
 function stepQty(it: OrderItem, delta: number) {
@@ -297,23 +366,29 @@ async function doDeliver(
 <style lang="scss" scoped>
 .direct-list { padding-top: 4rpx; }
 
-.sub-tabs { display: flex; gap: 12rpx; margin-bottom: 16rpx; }
-.sub-tab {
-  display: inline-flex; align-items: center; gap: 8rpx;
-  padding: 12rpx 24rpx; border-radius: 999rpx;
-  background: #fff; color: #64738a; font-size: 23rpx; font-weight: 500;
+.dtabs { display: flex; gap: 12rpx; margin-bottom: 16rpx; }
+.dtab {
+  flex: 1; padding: 16rpx 12rpx; border-radius: 18rpx; background: #fff; text-align: center;
+  border: 2rpx solid transparent; box-shadow: 0 4rpx 12rpx rgba(22, 35, 58, 0.04);
 }
-.sub-tab.on { background: $uni-color-primary; color: #fff; font-weight: 600; }
-.sub-n { font-size: 20rpx; opacity: 0.78; }
+.dtab.on { background: #eef4ff; border-color: rgba(37, 99, 235, 0.32); }
+.dtab-t { display: block; font-size: 27rpx; font-weight: 600; color: #1c2534; }
+.dtab.on .dtab-t { color: $uni-color-primary; }
+.dtab-s { display: block; margin-top: 4rpx; font-size: 20rpx; color: #8894a5; }
 
 .ocard {
   background: #fff; border-radius: 22rpx; padding: 24rpx 24rpx 0; margin-bottom: 16rpx;
   box-shadow: 0 4rpx 14rpx rgba(22, 35, 58, 0.05);
 }
+.ocard.done { opacity: 0.88; }
 .hd { display: flex; align-items: flex-start; justify-content: space-between; gap: 16rpx; }
 .nm { flex: 1; min-width: 0; }
-.name-row { display: flex; align-items: center; gap: 12rpx; min-width: 0; }
+.name-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10rpx; min-width: 0; }
 .cname { display: block; font-size: 29rpx; font-weight: 600; color: #1c2534; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill { flex: none; font-size: 20rpx; line-height: 1.6; padding: 2rpx 12rpx; border-radius: 20rpx; }
+.st-pending { background: #e9f2ff; color: #2570b3; }
+.st-done { background: #e6f7ee; color: #1a9a5b; }
+.st-carry { background: #fff2dd; color: #a96a10; }
 .ono { display: block; margin-top: 6rpx; font-size: 21rpx; color: #8894a5; }
 .amt { flex: none; font-size: 28rpx; font-weight: 700; color: #1c2534; font-variant-numeric: tabular-nums; }
 
@@ -331,11 +406,18 @@ async function doDeliver(
 .adj-t { display: block; font-size: 22rpx; font-weight: 600; color: #a96a10; }
 .adj-s { display: block; margin-top: 4rpx; font-size: 19rpx; color: #b7791f; }
 
-.line { display: flex; align-items: center; gap: 12rpx; padding: 10rpx 0; }
-.line-nm { flex: 1; min-width: 0; }
-.ln { display: block; font-size: 23rpx; font-weight: 600; color: #1c2534; }
-.ls { display: block; margin-top: 2rpx; font-size: 19rpx; color: #8894a5; }
-.line-q { flex: none; font-size: 21rpx; color: #64738a; }
+.line { display: flex; align-items: center; gap: 12rpx; padding: 12rpx 0; }
+.line-main { flex: 1; min-width: 0; }
+.line-hd { display: flex; align-items: baseline; gap: 10rpx; min-width: 0; }
+.ln { font-size: 23rpx; font-weight: 600; color: #1c2534; }
+.ls { flex: none; font-size: 19rpx; color: #8894a5; }
+.line-calc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4rpx; margin-top: 4rpx; }
+.price { font-size: 27rpx; font-weight: 600; color: #1f2937; font-variant-numeric: tabular-nums; }
+.op { font-size: 22rpx; color: #64738a; }
+.qty { font-size: 24rpx; font-weight: 600; color: #1f2937; font-variant-numeric: tabular-nums; }
+.tip { font-size: 19rpx; color: #8894a5; }
+.eq { font-size: 22rpx; color: #64738a; }
+.total { font-size: 28rpx; font-weight: 700; color: #dc2626; font-variant-numeric: tabular-nums; }
 
 .stepper { display: flex; align-items: center; gap: 8rpx; flex: none; }
 .step {

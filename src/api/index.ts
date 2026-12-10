@@ -311,8 +311,8 @@ export interface CreateOrderItem {
 
 export interface CreateOrderPayload {
   customer_id: number
-  source: 'route_call' | 'phone_in'
-  delivery_mode: 'route' | 'freight' | 'local'
+  source: 'route_call' | 'phone_in' | 'counter'
+  delivery_mode: 'route' | 'freight' | 'local' | 'pickup'
   items: CreateOrderItem[]
   remark?: string
   route_trip_id?: number
@@ -322,6 +322,8 @@ export interface CreateOrderPayload {
   freight_cost?: number
   merge_into_order_id?: number
   customer_coupon_id?: number
+  mark_delivered?: boolean
+  delivered_at?: string
 }
 
 export interface AvailableCoupon {

@@ -70,13 +70,22 @@
               <!-- 未出车 / 已收车：明细只读 -->
               <template v-if="state === 'planned' || state === 'finished'">
                 <view v-for="it in row.order.items" :key="it.id" class="line">
-                  <view class="line-nm">
-                    <text class="ln">{{ it.spu_name }}</text>
-                    <text class="ls">{{ it.sku_spec || '—' }} · {{ it.unit }}</text>
+                  <view class="line-main">
+                    <view class="line-hd">
+                      <text class="ln">{{ it.spu_name }}</text>
+                      <text v-if="it.sku_spec && it.sku_spec !== it.unit" class="ls">{{ it.sku_spec }}</text>
+                    </view>
+                    <view class="line-calc">
+                      <text class="price">{{ formatMoney(it.unit_price) }}/{{ it.unit }}</text>
+                      <text class="op">×</text>
+                      <text class="qty">{{ formatQty(readQty(it, effStatus(row) === 'delivered')) }}</text>
+                      <text class="tip">
+                        （{{ effStatus(row) === 'delivered' ? '实送' : '下单' }} {{ formatQty(readQty(it, effStatus(row) === 'delivered')) }}）
+                      </text>
+                      <text class="eq">=</text>
+                      <text class="total">{{ formatMoney(lineTotal(it, readQty(it, effStatus(row) === 'delivered'))) }}</text>
+                    </view>
                   </view>
-                  <text class="line-q">
-                    {{ effStatus(row) === 'delivered' ? '实送' : '下单' }} {{ formatQty(it.delivered_quantity ?? it.quantity) }}
-                  </text>
                 </view>
                 <view v-if="effStatus(row) === 'delivered'" class="sumline">
                   <text>实送金额</text>
@@ -90,11 +99,20 @@
               <!-- 已送达 -->
               <template v-else-if="effStatus(row) === 'delivered'">
                 <view v-for="it in row.order.items" :key="it.id" class="line">
-                  <view class="line-nm">
-                    <text class="ln">{{ it.spu_name }}</text>
-                    <text class="ls">{{ it.sku_spec || '—' }} · {{ it.unit }}</text>
+                  <view class="line-main">
+                    <view class="line-hd">
+                      <text class="ln">{{ it.spu_name }}</text>
+                      <text v-if="it.sku_spec && it.sku_spec !== it.unit" class="ls">{{ it.sku_spec }}</text>
+                    </view>
+                    <view class="line-calc">
+                      <text class="price">{{ formatMoney(it.unit_price) }}/{{ it.unit }}</text>
+                      <text class="op">×</text>
+                      <text class="qty">{{ formatQty(it.delivered_quantity ?? qtyOf(it)) }}</text>
+                      <text class="tip">（实送 {{ formatQty(it.delivered_quantity ?? qtyOf(it)) }}）</text>
+                      <text class="eq">=</text>
+                      <text class="total">{{ formatMoney(lineTotal(it, toNum(it.delivered_quantity ?? qtyOf(it)))) }}</text>
+                    </view>
                   </view>
-                  <text class="line-q">实送 {{ formatQty(it.delivered_quantity ?? qtyOf(it)) }}</text>
                 </view>
                 <view class="sumline">
                   <text>实送金额</text>
@@ -124,18 +142,26 @@
                 </view>
 
                 <view v-for="it in row.order.items" :key="it.id" class="line">
-                  <view class="line-nm">
-                    <text class="ln">{{ it.spu_name }}</text>
-                    <text class="ls">
-                      {{ it.sku_spec || '—' }} · {{ it.unit }} ·
+                  <view class="line-main">
+                    <view class="line-hd">
+                      <text class="ln">{{ it.spu_name }}</text>
+                      <text v-if="it.sku_spec && it.sku_spec !== it.unit" class="ls">{{ it.sku_spec }}</text>
+                    </view>
+                    <view class="line-calc">
                       <text
                         v-if="it.original_unit_price != null && toNum(it.original_unit_price) !== toNum(it.unit_price)"
                         class="orig-p"
                       >{{ formatMoney(it.original_unit_price) }}</text>
-                      {{ formatMoney(it.unit_price) }}
-                    </text>
+                      <text class="price">{{ formatMoney(it.unit_price) }}/{{ it.unit }}</text>
+                      <text class="op">×</text>
+                      <text class="qty">{{ formatQty(qtyOf(it)) }}</text>
+                      <text class="tip">
+                        （{{ qtyOf(it) !== toNum(it.quantity) ? `下单 ${formatQty(it.quantity)} · 实送 ${formatQty(qtyOf(it))}` : `实送 ${formatQty(qtyOf(it))}` }}）
+                      </text>
+                      <text class="eq">=</text>
+                      <text class="total">{{ formatMoney(lineTotal(it, qtyOf(it))) }}</text>
+                    </view>
                   </view>
-                  <text class="line-q">下单 {{ formatQty(it.quantity) }}</text>
                   <view class="stepper">
                     <view class="step" @tap="step(row.order.id, it.id, -1)">−</view>
                     <text class="q" :class="{ small: qtyOf(it) < toNum(it.quantity) }">{{ formatQty(qtyOf(it)) }}</text>
@@ -391,6 +417,14 @@ function pendingOf(g: StopGroup): number {
 
 function qtyOf(it: OrderItem): number {
   return qty[it.id] ?? toNum(it.delivered_quantity ?? it.quantity)
+}
+
+function readQty(it: OrderItem, delivered: boolean): number {
+  return delivered ? toNum(it.delivered_quantity ?? it.quantity) : toNum(it.quantity)
+}
+
+function lineTotal(it: OrderItem, qtyNum: number): number {
+  return qtyNum * toNum(it.unit_price)
 }
 
 function step(orderId: number, itemId: number, delta: number) {
@@ -763,10 +797,17 @@ function collect(order: Order) {
 
 .body { margin-top: 16rpx; border-top: 1rpx solid #eef1f5; padding-top: 12rpx; }
 .line { display: flex; align-items: center; gap: 14rpx; padding: 12rpx 0; }
-.line-nm { flex: 1; min-width: 0; }
-.ln { display: block; font-size: 25rpx; color: #2f3b4d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ls { display: block; font-size: 20rpx; color: #9aa6b6; }
-.line-q { flex: none; font-size: 21rpx; color: #8894a5; }
+.line-main { flex: 1; min-width: 0; }
+.line-hd { display: flex; align-items: baseline; gap: 10rpx; min-width: 0; }
+.ln { font-size: 25rpx; font-weight: 600; color: #2f3b4d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ls { flex: none; font-size: 20rpx; color: #9aa6b6; }
+.line-calc { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4rpx; margin-top: 4rpx; }
+.price { font-size: 27rpx; font-weight: 600; color: #1f2937; font-variant-numeric: tabular-nums; }
+.op { font-size: 22rpx; color: #64738a; }
+.qty { font-size: 25rpx; font-weight: 600; color: #1f2937; font-variant-numeric: tabular-nums; }
+.tip { font-size: 19rpx; color: #8894a5; }
+.eq { font-size: 22rpx; color: #64738a; }
+.total { font-size: 28rpx; font-weight: 700; color: #dc2626; font-variant-numeric: tabular-nums; }
 
 .stepper { flex: none; display: flex; align-items: center; gap: 8rpx; }
 .step {
@@ -811,7 +852,7 @@ function collect(order: Order) {
 }
 .adj-b-t { display: block; font-size: 23rpx; font-weight: 600; color: #b45309; }
 .adj-b-s { display: block; margin-top: 4rpx; font-size: 20rpx; line-height: 1.45; color: #92400e; }
-.orig-p { text-decoration: line-through; color: #9aa6b6; margin-right: 6rpx; }
+.orig-p { font-size: 20rpx; text-decoration: line-through; color: #9aa6b6; }
 .adj-row { display: flex; align-items: center; gap: 12rpx; margin-top: 12rpx; }
 .adj-nm { flex: 1; min-width: 0; }
 .adj-inp {

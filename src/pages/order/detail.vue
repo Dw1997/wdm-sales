@@ -62,17 +62,28 @@
             <text class="card-extra">售价快照</text>
           </view>
           <view v-for="it in order.items" :key="it.id" class="item">
-            <view class="item-tx">
+            <view class="item-top">
               <text class="item-name">{{ it.spu_name }}</text>
-              <text class="item-spec">{{ [it.sku_spec, it.unit].filter(Boolean).join(' · ') }}</text>
-              <text v-if="auth.isAdmin && it.commission_amount != null" class="item-comm">
-                提成 {{ formatMoney(it.commission_amount) }}<template v-if="it.commission_rate != null">（{{ formatRate(it.commission_rate) }}）</template>
-              </text>
+              <text v-if="it.sku_spec && it.sku_spec !== it.unit" class="item-spec">{{ it.sku_spec }}</text>
             </view>
-            <view class="item-qty">
-              <text>{{ formatQty(it.quantity) }}{{ it.unit }} × {{ formatMoney(it.unit_price) }}</text>
+            <view class="item-calc">
+              <text class="item-price">{{ formatMoney(it.unit_price) }}/{{ it.unit }}</text>
+              <text class="item-op">×</text>
+              <template v-if="it.delivered_quantity != null">
+                <text class="item-qty">{{ formatQty(it.delivered_quantity) }}</text>
+                <text class="item-tip">（实送 {{ formatQty(it.delivered_quantity) }}）</text>
+                <text class="item-eq">=</text>
+                <text class="item-amt">{{ formatMoney(toNum(it.delivered_quantity) === toNum(it.quantity) ? it.amount : toNum(it.delivered_quantity) * toNum(it.unit_price)) }}</text>
+              </template>
+              <template v-else>
+                <text class="item-qty">{{ formatQty(it.quantity) }}</text>
+                <text class="item-eq">=</text>
+                <text class="item-amt">{{ formatMoney(it.amount) }}</text>
+              </template>
             </view>
-            <text class="item-amt">{{ formatMoney(it.amount) }}</text>
+            <text v-if="auth.isAdmin && it.commission_amount != null" class="item-comm">
+              提成 {{ formatMoney(it.commission_amount) }}<template v-if="it.commission_rate != null">（{{ formatRate(it.commission_rate) }}）</template>
+            </text>
           </view>
         </view>
 
@@ -506,50 +517,67 @@ onLoad((opts: any) => {
 
 /* 商品 */
 .item {
-  display: flex;
-  align-items: flex-start;
-  gap: 12rpx;
   padding: 16rpx 0;
   border-top: 1rpx solid #f6f8fb;
 }
 .item:first-of-type {
   border-top: 0;
 }
-.item-tx {
-  flex: 1;
+.item-top {
+  display: flex;
+  align-items: baseline;
+  gap: 10rpx;
   min-width: 0;
 }
 .item-name {
-  display: block;
-  font-size: 25rpx;
+  font-size: 28rpx;
   color: #1f2937;
   font-weight: 600;
 }
 .item-spec {
-  display: block;
+  flex: none;
   font-size: 20rpx;
   color: #a3aebd;
 }
-.item-comm {
-  display: block;
-  margin-top: 4rpx;
-  font-size: 20rpx;
-  color: #ea580c;
+.item-calc {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4rpx;
+  margin-top: 6rpx;
+}
+.item-price {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1f2937;
   font-variant-numeric: tabular-nums;
 }
-.item-qty {
-  flex: none;
-  font-size: 20rpx;
+.item-op,
+.item-eq {
+  font-size: 22rpx;
   color: #7d8ba0;
-  padding-top: 4rpx;
+}
+.item-qty {
+  font-size: 25rpx;
+  font-weight: 600;
+  color: #1f2937;
+  font-variant-numeric: tabular-nums;
+}
+.item-tip {
+  font-size: 20rpx;
+  color: #a3aebd;
 }
 .item-amt {
-  flex: none;
-  width: 140rpx;
-  text-align: right;
-  font-size: 25rpx;
+  font-size: 28rpx;
   font-weight: 700;
-  color: #1f2937;
+  color: #dc2626;
+  font-variant-numeric: tabular-nums;
+}
+.item-comm {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  color: #ea580c;
   font-variant-numeric: tabular-nums;
 }
 

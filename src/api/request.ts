@@ -1,7 +1,7 @@
 // src/api/request.ts - uni.request 封装：统一信封解包、Bearer 头、幂等键、401 单飞续期。
 // 接口契约以 docs/00-core/api/ 为准；BASE_URL 指向后端 /api/v1。
 
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:9000/api/v1'
+const BASE_URL = import.meta.env?.VITE_API_BASE_URL || 'http://localhost:9000/api/v1'
 
 const ACCESS_KEY = 'wdm_sales_access'
 const REFRESH_KEY = 'wdm_sales_refresh'

@@ -1,69 +1,81 @@
 <template>
-  <view v-if="show" class="sn-mask" @tap="close">
-    <view class="sn-panel" @tap.stop>
-      <view class="sn-head">
-        <text class="sn-head-title">销售单</text>
-        <view class="sn-close" @tap="close">×</view>
-      </view>
+  <view class="sn-root">
+    <!-- #ifdef APP-PLUS -->
+    <view
+      class="sn-canvas"
+      :prop="renderPayload"
+      :change:prop="salesCanvas.onPayloadChange"
+    />
+    <!-- #endif -->
 
-      <scroll-view scroll-y class="sn-body">
-        <view v-if="rendering" class="sn-state">
-          <view class="sn-spinner" />
-          <text class="sn-state-text">正在生成销售单图片…</text>
+    <view v-if="show" class="sn-mask" @tap="close">
+      <view class="sn-panel" @tap.stop>
+        <view class="sn-head">
+          <text class="sn-head-title">销售单</text>
+          <view class="sn-close" @tap="close">×</view>
         </view>
-        <view v-else-if="previewUrl" class="sn-preview">
-          <image
-            class="sn-image"
-            :src="previewUrl"
-            mode="widthFix"
-            show-menu-by-longpress
-            @tap="previewImage"
-          />
-          <text class="sn-tip">{{ platformTip }}</text>
-        </view>
-        <view v-else class="sn-state">
-          <text class="sn-state-text">{{ errorText || '暂无可预览的销售单' }}</text>
-        </view>
-      </scroll-view>
 
-      <!-- #ifdef MP-WEIXIN -->
-      <canvas id="salesNoteCanvas" canvas-id="salesNoteCanvas" type="2d" class="sn-canvas" />
-      <!-- #endif -->
+        <scroll-view scroll-y class="sn-body">
+          <view v-if="rendering" class="sn-state">
+            <view class="sn-spinner" />
+            <text class="sn-state-text">正在生成销售单图片…</text>
+          </view>
+          <view v-else-if="previewUrl" class="sn-preview">
+            <image
+              class="sn-image"
+              :src="previewUrl"
+              mode="widthFix"
+              show-menu-by-longpress
+              @tap="previewImage"
+            />
+            <text class="sn-tip">{{ platformTip }}</text>
+          </view>
+          <view v-else class="sn-state">
+            <text class="sn-state-text">{{ errorText || '暂无可预览的销售单' }}</text>
+          </view>
+        </scroll-view>
 
-      <!-- #ifdef APP-PLUS -->
-      <view
-        class="sn-canvas"
-        :render-payload="renderPayload"
-        :change:render-payload="salesCanvas.onPayloadChange"
-      />
-      <!-- #endif -->
-
-      <view class="sn-actions">
-        <!-- #ifdef H5 -->
-        <view class="sn-btn sn-btn-primary" :class="{ 'is-disabled': !imageBlob }" @tap="copyImage">复制图片</view>
-        <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !previewUrl }" @tap="downloadImage">下载销售单</view>
-        <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !order }" @tap="copyText">复制文字</view>
-        <!-- #endif -->
-        <!-- #ifdef APP-PLUS -->
-        <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !previewUrl }" @tap="shareToWechat">转发到微信</view>
-        <view class="sn-btn sn-btn-primary" :class="{ 'is-disabled': !previewUrl }" @tap="saveToAlbumApp">保存到相册</view>
-        <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !order }" @tap="copyText">复制文字</view>
-        <!-- #endif -->
         <!-- #ifdef MP-WEIXIN -->
-        <view class="sn-btn sn-btn-primary" :class="{ 'is-disabled': !previewUrl }" @tap="shareToFriend">转发给好友</view>
-        <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !previewUrl }" @tap="saveToAlbumMp">保存到相册</view>
-        <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !order }" @tap="copyText">复制文字</view>
+        <canvas id="salesNoteCanvas" canvas-id="salesNoteCanvas" type="2d" class="sn-canvas" />
         <!-- #endif -->
+
+        <view class="sn-actions">
+          <!-- #ifdef H5 -->
+          <view class="sn-btn sn-btn-primary" :class="{ 'is-disabled': !imageBlob }" @tap="copyImage">复制图片</view>
+          <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !previewUrl }" @tap="downloadImage">下载销售单</view>
+          <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !order }" @tap="copyText">复制文字</view>
+          <!-- #endif -->
+          <!-- #ifdef APP-PLUS -->
+          <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !previewUrl }" @tap="shareToWechat">转发到微信</view>
+          <view class="sn-btn sn-btn-primary" :class="{ 'is-disabled': !previewUrl }" @tap="saveToAlbumApp">保存到相册</view>
+          <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !order }" @tap="copyText">复制文字</view>
+          <!-- #endif -->
+          <!-- #ifdef MP-WEIXIN -->
+          <view class="sn-btn sn-btn-primary" :class="{ 'is-disabled': !previewUrl }" @tap="shareToFriend">转发给好友</view>
+          <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !previewUrl }" @tap="saveToAlbumMp">保存到相册</view>
+          <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !order }" @tap="copyText">复制文字</view>
+          <!-- #endif -->
+        </view>
       </view>
     </view>
   </view>
 </template>
 
+<script lang="ts">
+export default {
+  methods: {
+    onAppRenderDone(payload: string | { dataUrl?: string; error?: string }) {
+      ;(this as any).$?.exposed?.onAppRenderDone?.(payload)
+    },
+  },
+}
+</script>
+
 <script setup lang="ts">
 import { computed, getCurrentInstance, nextTick, ref, watch } from 'vue'
 import type { Order } from '@/types'
 import { computeSalesNoteLayout, formatSalesNoteText, renderSalesNoteToContext } from '@/utils/salesNoteRender'
-import { getCachedShopInfo, loadSalesNoteTemplate } from '@/utils/salesNoteTemplate'
+import { getCachedShopInfo, loadSalesNoteTemplate } from '@/utils/salesNoteLoader'
 import type { ImageElement, SalesNoteTemplate } from '@/utils/salesNoteTemplate'
 // #ifdef H5
 import { copyImageBlobH5, downloadDataUrlH5, renderSalesNoteH5 } from '@/utils/salesNoteRender'
@@ -211,8 +223,11 @@ function renderOnApp(order: Order, tpl: SalesNoteTemplate): Promise<boolean> {
 }
 
 /** 供 renderjs 模块通过 ownerInstance.callMethod 回调。 */
-function onAppRenderDone(dataUrl: string) {
-  const ok = typeof dataUrl === 'string' && dataUrl.startsWith('data:image')
+function onAppRenderDone(payload: string | { dataUrl?: string; error?: string }) {
+  const dataUrl = typeof payload === 'string' ? payload : payload?.dataUrl || ''
+  const err = typeof payload === 'string' ? '' : payload?.error || ''
+  if (err) console.warn('[SalesNoteModal] app render error:', err)
+  const ok = dataUrl.startsWith('data:image')
   if (ok) previewUrl.value = dataUrl
   appResolve?.(ok)
 }
@@ -394,9 +409,15 @@ export default {
 
       try {
         const { dataUrl } = await salesNoteRender.renderSalesNoteH5(order, template)
-        ownerInstance.callMethod('onAppRenderDone', dataUrl || '')
+        ownerInstance.callMethod('onAppRenderDone', {
+          dataUrl: dataUrl || '',
+          error: dataUrl ? '' : 'empty dataUrl',
+        })
       } catch (e) {
-        ownerInstance.callMethod('onAppRenderDone', '')
+        ownerInstance.callMethod('onAppRenderDone', {
+          dataUrl: '',
+          error: e && e.message ? e.message : String(e),
+        })
       }
     },
   },

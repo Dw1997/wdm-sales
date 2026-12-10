@@ -43,19 +43,25 @@
         <view class="card-title">商品明细（{{ formatQty(cart.totalCount) }} 件）</view>
         <view v-for="(item, i) in cart.items" :key="i" class="item-row">
           <view class="item-info">
-            <text class="item-name">{{ item.spuName }}</text>
-            <text class="item-spec">{{ item.spec }} × {{ formatQty(item.quantity) }}{{ item.unit }}</text>
-            <text class="item-min-price">最低售价 {{ formatMoney(item.minPrice) }}</text>
-            <text class="item-subtotal">{{ formatMoney(item.amount) }}</text>
+            <view class="item-head">
+              <text class="item-name">{{ item.spuName }}</text>
+              <text v-if="canOverride" class="edit-price" @tap="openPriceEditor(item)">改价</text>
+            </view>
+            <view class="item-calc-row">
+              <text v-if="item.manual" class="manual-tag">[手改]</text>
+              <text class="unit-price" :class="{ 'is-below': cart.isBelowMin(item) }">
+                {{ formatMoney(item.price) }}/{{ item.unit }}
+              </text>
+              <text class="calc-op"> × {{ formatQty(item.quantity) }}{{ item.unit }} = </text>
+              <text class="line-amount">{{ formatMoney(item.amount) }}</text>
+            </view>
+            <view class="item-sub-info">
+              <text v-if="item.spec && item.spec !== item.unit" class="item-spec">{{ item.spec }}</text>
+              <text class="item-min-price">最低售价 {{ formatMoney(item.minPrice) }}</text>
+            </view>
             <text v-if="cart.isBelowMin(item)" class="below-min-tag">
               低于最低售价（最低 {{ formatMoney(item.minPrice) }}）
             </text>
-          </view>
-          <view class="item-price">
-            <text class="unit-price" :class="{ 'text-danger': cart.isBelowMin(item) }">
-              <template v-if="item.manual">[手改] </template>{{ formatMoney(item.price) }}/{{ item.unit }}
-            </text>
-            <text v-if="canOverride" class="edit-price" @tap="openPriceEditor(item)">改价</text>
           </view>
         </view>
         <view v-if="cart.hasBelowMin" class="credit-warn overdue">
@@ -66,7 +72,11 @@
           <text class="total-label">商品合计</text>
           <text class="total-amount">{{ formatMoney(cart.totalAmount) }}</text>
         </view>
-        <view v-if="availableCoupons.length > 0" class="total-row coupon-pick-row" @tap="showCouponModal = true">
+        <view
+          v-if="deliveryMode !== 'pickup' && availableCoupons.length > 0"
+          class="total-row coupon-pick-row"
+          @tap="showCouponModal = true"
+        >
           <text class="total-label">优惠券</text>
           <text v-if="couponDeduct > 0" class="coupon-val">-{{ formatMoney(couponDeduct) }}（{{ selectedCoupon?.name }}） ›</text>
           <text v-else class="coupon-hint">{{ usableCoupons.length }} 张可用，点击帮客户勾选 ›</text>
@@ -91,9 +101,49 @@
           <text v-if="deliveryMode === 'route' && !cart.routeTripId" class="mode-hint">
             不指定趟次时，后端按"两天内有没有车经过"自动挂趟或进待排车
           </text>
+          <text v-if="deliveryMode === 'pickup'" class="mode-hint pickup-hint">
+            现场提货提交后直接完成送达，不支持使用优惠券与合并订单
+          </text>
+        </view>
+
+        <view v-if="auth.isAdmin && deliveryMode !== 'pickup'" class="form-item">
+          <text class="form-label">配送状态</text>
+          <view class="mode-tabs">
+            <view class="mode-tab" :class="{ active: !markDelivered }" @tap="markDelivered = false">
+              <text class="mode-label">待配送</text>
+            </view>
+            <view class="mode-tab" :class="{ active: markDelivered }" @tap="markDelivered = true">
+              <text class="mode-label">已送达（送完补录）</text>
+            </view>
+          </view>
+          <text v-if="markDelivered" class="mode-hint">
+            保存即按全额送达，自动扣库存并记入应收，不排车不合并
+          </text>
         </view>
 
         <template v-if="deliveryMode === 'freight'">
+          <view v-if="freightLines.length > 0" class="form-item">
+            <text class="form-label">物流线路（选填）</text>
+            <view class="mode-tabs">
+              <view
+                class="mode-tab"
+                :class="{ active: selectedFreightLineId === null }"
+                @tap="selectedFreightLineId = null"
+              >
+                <text class="mode-label">不指定（自动/待分）</text>
+              </view>
+              <view
+                v-for="line in freightLines"
+                :key="line.id"
+                class="mode-tab"
+                :class="{ active: selectedFreightLineId === line.id }"
+                @tap="selectedFreightLineId = line.id"
+              >
+                <text class="mode-label">{{ line.name }}</text>
+              </view>
+            </view>
+            <text class="mode-hint">未设置客户送货地点时，可直接点选物流线路，或不选直接下单</text>
+          </view>
           <view class="form-item">
             <text class="form-label">运费方式</text>
             <view class="mode-tabs">
@@ -179,24 +229,27 @@ import { onLoad } from '@dcloudio/uni-app'
 import PriceInputModal from '@/components/PriceInputModal.vue'
 import { useCartStore, type CartItem } from '@/stores/cart'
 import { useAuthStore } from '@/stores/auth'
-import { couponApi, customerApi, orderApi, type AvailableCoupon, type CreateOrderItem } from '@/api'
+import { couponApi, customerApi, freightApi, orderApi, type AvailableCoupon, type CreateOrderItem } from '@/api'
 import { FREIGHT_MODE } from '@/utils/dict'
 import { formatMoney, formatPhone, formatQty, toNum } from '@/utils/format'
-import type { Customer, CustomerAccount, DeliveryMode, FreightMode } from '@/types'
+import type { Customer, CustomerAccount, DeliveryMode, FreightLine, FreightMode } from '@/types'
 
 const cart = useCartStore()
 const auth = useAuthStore()
 const customer = ref<Customer | null>(null)
 const account = ref<CustomerAccount | null>(null)
-const deliveryMode = ref<DeliveryMode>('route')
+const deliveryMode = ref<DeliveryMode | 'pickup'>('route')
 const freightMode = ref<Exclude<FreightMode, 'none'>>('deduct')
 const freightCost = ref('')
+const markDelivered = ref(false)
 const remark = ref('')
 const submitting = ref(false)
 const editing = ref<CartItem | null>(null)
 const availableCoupons = ref<AvailableCoupon[]>([])
 const selectedCouponId = ref<number | null>(null)
 const showCouponModal = ref(false)
+const freightLines = ref<FreightLine[]>([])
+const selectedFreightLineId = ref<number | null>(null)
 
 const evaluatedCoupons = computed(() => {
   const total = cart.totalAmount
@@ -214,7 +267,9 @@ const evaluatedCoupons = computed(() => {
 })
 const usableCoupons = computed(() => evaluatedCoupons.value.filter((c) => c.usable))
 const selectedCoupon = computed(() => usableCoupons.value.find((c) => c.id === selectedCouponId.value) || null)
-const couponDeduct = computed(() => (selectedCoupon.value ? selectedCoupon.value.deduct : 0))
+const couponDeduct = computed(() =>
+  deliveryMode.value === 'pickup' || !selectedCoupon.value ? 0 : selectedCoupon.value.deduct,
+)
 const netPayable = computed(() => Math.max(0, cart.totalAmount - couponDeduct.value))
 
 function pickCoupon(cp: { id: number; usable: boolean }) {
@@ -228,10 +283,11 @@ function clearCoupon() {
   showCouponModal.value = false
 }
 
-const deliveryOpts: { value: DeliveryMode; label: string }[] = [
+const deliveryOpts: { value: DeliveryMode | 'pickup'; label: string }[] = [
   { value: 'route', label: '跟车送' },
   { value: 'freight', label: '物流' },
   { value: 'local', label: '城区自送' },
+  { value: 'pickup', label: '现场提货' },
 ]
 const freightOpts = (['deduct', 'store_paid', 'customer_paid'] as const).map((value) => ({
   value,
@@ -295,6 +351,13 @@ async function load() {
   customer.value = await customerApi.get(cart.customerId)
   deliveryMode.value = customer.value.default_delivery_mode
   freightMode.value = customer.value.default_freight_mode
+  if (customer.value.freight_line_id) {
+    selectedFreightLineId.value = customer.value.freight_line_id
+  }
+  freightApi
+    .lines(true)
+    .then((list) => (freightLines.value = list || []))
+    .catch(() => undefined)
   customerApi
     .account(cart.customerId)
     .then((a) => (account.value = a))
@@ -341,8 +404,11 @@ async function onSubmit() {
   }
   submitting.value = true
   try {
+    const isPickup = deliveryMode.value === 'pickup'
+    const isDelivered = auth.isAdmin && !isPickup && markDelivered.value
+
     let mergeInto: number | undefined
-    if (!willNeedApproval.value) {
+    if (!willNeedApproval.value && !isPickup && !isDelivered) {
       const targetId = await findMergeTarget()
       if (targetId) {
         const count = (await orderApi.list({ customer_id: cart.customerId, status: 'pending', page: 1, page_size: 1 })).total
@@ -358,25 +424,36 @@ async function onSubmit() {
 
     const result = await orderApi.create({
       customer_id: cart.customerId,
-      source: cart.source,
+      source: isPickup ? 'counter' : cart.source,
       delivery_mode: deliveryMode.value,
       items,
       remark: remark.value || undefined,
-      route_trip_id: deliveryMode.value === 'route' ? cart.routeTripId ?? undefined : undefined,
+      route_trip_id:
+        !isDelivered && deliveryMode.value === 'route' ? cart.routeTripId ?? undefined : undefined,
       freight_mode: deliveryMode.value === 'freight' ? freightMode.value : undefined,
+      freight_line_id:
+        deliveryMode.value === 'freight' && selectedFreightLineId.value
+          ? selectedFreightLineId.value
+          : undefined,
       freight_cost:
         deliveryMode.value === 'freight' && freightMode.value !== 'customer_paid'
           ? Number(freightCost.value || 0)
           : undefined,
-      merge_into_order_id: mergeInto,
-      customer_coupon_id: !mergeInto && selectedCoupon.value ? selectedCoupon.value.id : undefined,
+      merge_into_order_id: !isPickup && !isDelivered ? mergeInto : undefined,
+      customer_coupon_id:
+        !isPickup && !mergeInto && selectedCoupon.value ? selectedCoupon.value.id : undefined,
+      mark_delivered: isDelivered ? true : undefined,
     })
 
     const orderId = result.order.id
     const pendingApproval = result.order.status === 'pending_approval'
     cart.clear()
     uni.showToast({
-      title: pendingApproval ? '已提交，等待管理员审批' : '订单已创建',
+      title: pendingApproval
+        ? '已提交，等待管理员审批'
+        : isPickup || isDelivered
+          ? '订单已创建并送达'
+          : '订单已创建',
       icon: pendingApproval ? 'none' : 'success',
     })
     if (result.warnings?.length) {
@@ -418,16 +495,21 @@ onLoad(load)
 .credit-value { display: block; font-size: 28rpx; font-weight: 600; font-variant-numeric: tabular-nums; }
 .credit-warn { background: rgba(234, 88, 12, 0.08); color: #ea580c; padding: 12rpx 16rpx; border-radius: 8rpx; font-size: 24rpx; margin-top: 16rpx; text-align: center; }
 .credit-warn.overdue { background: rgba(220, 38, 38, 0.08); color: #dc2626; }
-.item-row { display: flex; justify-content: space-between; gap: 16rpx; padding: 16rpx 0; border-bottom: 2rpx solid #f3f4f6; &:last-of-type { border-bottom: none; } }
-.item-info { flex: 1; min-width: 0; }
-.item-name { font-size: 26rpx; color: #1f2937; display: block; margin-bottom: 4rpx; }
-.item-spec { font-size: 22rpx; color: #9ca3af; display: block; margin-bottom: 4rpx; }
-.item-min-price { font-size: 21rpx; color: #9ca3af; display: block; margin-bottom: 4rpx; font-variant-numeric: tabular-nums; }
-.item-subtotal { font-size: 26rpx; color: #dc2626; font-weight: 500; font-variant-numeric: tabular-nums; }
+.item-row { padding: 16rpx 0; border-bottom: 2rpx solid #f3f4f6; &:last-of-type { border-bottom: none; } }
+.item-info { width: 100%; min-width: 0; }
+.item-head { display: flex; align-items: center; justify-content: space-between; gap: 12rpx; }
+.item-name { flex: 1; min-width: 0; font-size: 28rpx; font-weight: 600; color: #1f2937; }
+.item-calc-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6rpx; margin-top: 8rpx; }
+.manual-tag { font-size: 22rpx; color: #6b7280; }
+.unit-price { font-size: 28rpx; font-weight: 600; color: #1f2937; font-variant-numeric: tabular-nums; }
+.unit-price.is-below { color: #dc2626; }
+.calc-op { font-size: 26rpx; color: #4b5563; }
+.line-amount { font-size: 30rpx; font-weight: 700; color: #dc2626; font-variant-numeric: tabular-nums; }
+.item-sub-info { display: flex; flex-wrap: wrap; gap: 16rpx; margin-top: 6rpx; }
+.item-spec { font-size: 22rpx; color: #9ca3af; }
+.item-min-price { font-size: 22rpx; color: #9ca3af; font-variant-numeric: tabular-nums; }
 .below-min-tag { display: block; margin-top: 4rpx; font-size: 20rpx; color: #dc2626; font-weight: 500; }
-.item-price { text-align: right; }
-.unit-price { display: block; font-size: 22rpx; color: #9ca3af; }
-.edit-price { display: inline-block; margin-top: 8rpx; font-size: 22rpx; color: $uni-color-primary; background: rgba(37, 99, 235, 0.08); padding: 4rpx 16rpx; border-radius: 8rpx; }
+.edit-price { flex: none; font-size: 22rpx; color: $uni-color-primary; background: rgba(37, 99, 235, 0.08); padding: 4rpx 16rpx; border-radius: 8rpx; }
 .total-row { display: flex; justify-content: space-between; align-items: baseline; padding-top: 16rpx; border-top: 2rpx solid #f3f4f6; margin-top: 16rpx; }
 .total-label { font-size: 26rpx; color: #6b7280; }
 .total-amount { font-size: 36rpx; font-weight: 600; color: #dc2626; font-variant-numeric: tabular-nums; }

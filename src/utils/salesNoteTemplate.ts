@@ -1,8 +1,6 @@
 // 自由画布销售单模板：图层数据模型、默认值与旧配置归一化。
 // 模板只描述客户可见版式，严禁包含任何成本价、供应商或利润字段。
 // 纯 TypeScript，无 DOM 依赖，H5 / 小程序 / App 三端共用。
-import { systemApi } from '@/api'
-
 export type SalesPaperPreset = 'half_241x140' | 'full_241x280' | 'a4' | 'custom'
 export type SalesColumnKey = 'index' | 'name' | 'spec' | 'unit' | 'qty' | 'price' | 'amount'
 export type SalesTextAlign = 'left' | 'center' | 'right'
@@ -477,39 +475,4 @@ export function normalizeSalesNoteTemplate(raw: unknown, shop?: SalesNoteShopInf
     }
   }
   return migrated
-}
-
-let cachedTemplate: SalesNoteTemplate | null = null
-let cachedShop: SalesNoteShopInfo = {}
-
-const parseRawTemplate = (value: unknown): unknown => {
-  if (typeof value === 'string') {
-    try {
-      return JSON.parse(value)
-    } catch {
-      return null
-    }
-  }
-  return value ?? null
-}
-
-export function getCachedShopInfo(): SalesNoteShopInfo {
-  return cachedShop
-}
-
-export async function loadSalesNoteTemplate(force = false): Promise<SalesNoteTemplate> {
-  if (cachedTemplate && !force) return cachedTemplate
-  try {
-    const res = await systemApi.salesNoteTemplate()
-    cachedShop = {
-      name: res.shop_name,
-      phone: res.shop_phone,
-      address: res.shop_address,
-    }
-    const raw = parseRawTemplate(res.template)
-    cachedTemplate = normalizeSalesNoteTemplate(raw, cachedShop)
-    return cachedTemplate
-  } catch {
-    return createDefaultSalesNoteTemplate(cachedShop)
-  }
 }

@@ -19,19 +19,22 @@
             <view class="cs-info">
               <text class="cs-name">{{ item.spuName }}</text>
               <text class="cs-spec">{{ item.spec }}</text>
-              <view class="cs-price-row">
+              <view class="cs-calc-row">
+                <text v-if="item.manual" class="cs-manual">[手改] </text>
                 <text class="cs-price" :class="{ warn: cart.isBelowMin(item) }">
-                  <template v-if="item.manual">[手改] </template>{{ formatMoney(item.price) }}/{{ item.unit }}
+                  {{ formatMoney(item.price) }}/{{ item.unit }} × {{ formatQty(item.quantity) }} =
                 </text>
-                <text v-if="cart.isBelowMin(item)" class="cs-low-tag">低于最低价</text>
+                <text class="cs-amount">{{ formatMoney(item.amount) }}</text>
               </view>
-              <text class="cs-min-price">最低 {{ formatMoney(item.minPrice) }}</text>
+              <view class="cs-low-line">
+                <text v-if="cart.isBelowMin(item)" class="cs-low-tag">低于最低价</text>
+                <text class="cs-min-price">最低 {{ formatMoney(item.minPrice) }}</text>
+              </view>
             </view>
 
             <view class="cs-right">
-              <view class="cs-right-top">
-                <view v-if="canOverride" class="cs-edit-price" @tap.stop="openPriceModal(item)">改价</view>
-                <text class="cs-sub">{{ formatMoney(item.amount) }}</text>
+              <view v-if="canOverride" class="cs-right-top">
+                <view class="cs-edit-price" @tap.stop="openPriceModal(item)">改价</view>
               </view>
               <qty-stepper
                 :model-value="item.quantity"
@@ -297,19 +300,37 @@ function goConfirm() {
   font-size: 21rpx;
   color: #8894a5;
 }
-.cs-price-row {
+.cs-calc-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6rpx;
+  margin-top: 6rpx;
+}
+.cs-manual {
+  font-size: 22rpx;
+  color: #6b7280;
+}
+.cs-price {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #1f2937;
+  font-variant-numeric: tabular-nums;
+}
+.cs-price.warn {
+  color: #dc2626;
+}
+.cs-amount {
+  font-size: 28rpx;
+  font-weight: 700;
+  color: #dc2626;
+  font-variant-numeric: tabular-nums;
+}
+.cs-low-line {
   display: flex;
   align-items: center;
   gap: 8rpx;
   margin-top: 6rpx;
-}
-.cs-price {
-  font-size: 22rpx;
-  color: #6b7280;
-}
-.cs-price.warn {
-  color: #dc2626;
-  font-weight: 600;
 }
 .cs-low-tag {
   font-size: 18rpx;
@@ -331,8 +352,6 @@ function goConfirm() {
   border: 2rpx solid rgba(37, 99, 235, 0.25);
 }
 .cs-min-price {
-  display: block;
-  margin-top: 4rpx;
   font-size: 20rpx;
   color: #9ca3af;
   font-variant-numeric: tabular-nums;
@@ -348,12 +367,6 @@ function goConfirm() {
   display: flex;
   align-items: center;
   gap: 14rpx;
-}
-.cs-sub {
-  font-size: 28rpx;
-  font-weight: 700;
-  color: #dc2626;
-  font-variant-numeric: tabular-nums;
 }
 .cs-empty {
   padding: 80rpx 0;
