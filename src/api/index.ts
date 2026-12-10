@@ -280,7 +280,7 @@ export const customerApi = {
       address?: string
       detail_address?: string
       referrer_customer_id?: number | null
-      online_pay_enabled?: boolean
+      checkout_pay_mode?: 'both' | 'wxpay_only' | 'credit_only' | null
       reason?: string
     },
   ) => request<void>({ url: `/customers/${id}/audit`, method: 'POST', data: payload }),
