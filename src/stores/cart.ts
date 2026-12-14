@@ -16,6 +16,9 @@ export interface CartItem {
   price: number
   quotePrice: number
   minPrice: number
+  costPrice?: number
+  quoteCostPrice?: number
+  manualCost?: boolean
   quantity: number
   amount: number
   manual?: boolean
@@ -37,6 +40,16 @@ const HELD_ORDERS_KEY_PREFIX = 'wdm_sales_held_orders_'
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100
+}
+
+function round4(n: number): number {
+  return Math.round(n * 10000) / 10000
+}
+
+function parseCost(raw: string | number | null | undefined): number | undefined {
+  if (raw === null || raw === undefined || raw === '') return undefined
+  const num = Number(raw)
+  return Number.isFinite(num) ? round4(num) : undefined
 }
 
 export const useCartStore = defineStore('cart', () => {
@@ -133,9 +146,38 @@ export const useCartStore = defineStore('cart', () => {
       it.quotePrice = Number(q.unit_price)
       it.price = Number(q.unit_price)
       it.minPrice = Number(q.min_price ?? q.unit_price)
+      const qCost = parseCost(q.cost_price)
+      if (qCost !== undefined) {
+        it.quoteCostPrice = qCost
+        if (!it.manualCost) it.costPrice = qCost
+      }
       it.manual = false
       it.amount = round2(it.price * it.quantity)
     })
+  }
+
+  /** 管理员补拉缺失的参考成本价（不覆盖已手改售价或手改成本）。 */
+  async function ensureCostPrices() {
+    if (!auth.isAdmin || !customerId.value || !items.value.length) return
+    const missingIds = items.value
+      .filter((it) => it.quoteCostPrice === undefined)
+      .map((it) => it.sku.id)
+    if (!missingIds.length) return
+    try {
+      const res = await priceApi.quote(customerId.value, missingIds)
+      const bySku = new Map(res.items.map((q) => [q.sku_id, q]))
+      items.value.forEach((it) => {
+        const q = bySku.get(it.sku.id)
+        if (!q) return
+        const qCost = parseCost(q.cost_price)
+        if (qCost !== undefined) {
+          it.quoteCostPrice = qCost
+          if (!it.manualCost) it.costPrice = qCost
+        }
+      })
+    } catch {
+      /* 静默降级，不阻塞下单 */
+    }
   }
 
   function addFromQuote(sku: Sku, quote: QuoteItem, quantity = 1, overridePrice?: number | null) {
@@ -166,6 +208,8 @@ export const useCartStore = defineStore('cart', () => {
       price: finalPrice,
       quotePrice: Number(quote.unit_price),
       minPrice: Number(quote.min_price ?? quote.unit_price),
+      costPrice: parseCost(quote.cost_price),
+      quoteCostPrice: parseCost(quote.cost_price),
       quantity: round2(quantity),
       amount: round2(finalPrice * quantity),
       manual,
@@ -213,6 +257,8 @@ export const useCartStore = defineStore('cart', () => {
       price,
       quotePrice,
       minPrice: Number(quote.min_price ?? quote.unit_price),
+      costPrice: parseCost(quote.cost_price),
+      quoteCostPrice: parseCost(quote.cost_price),
       quantity: next,
       amount: round2(price * next),
       manual: hasOverride,
@@ -298,6 +344,16 @@ export const useCartStore = defineStore('cart', () => {
     item.amount = round2(item.price * item.quantity)
   }
 
+  function updateCostPrice(item: CartItem, cost: number) {
+    item.costPrice = round4(cost)
+    item.manualCost = true
+  }
+
+  function resetCostPrice(item: CartItem) {
+    item.costPrice = item.quoteCostPrice
+    item.manualCost = false
+  }
+
   function removeItem(item: CartItem) {
     const idx = items.value.indexOf(item)
     if (idx >= 0) items.value.splice(idx, 1)
@@ -363,6 +419,11 @@ export const useCartStore = defineStore('cart', () => {
           if (!q) return
           it.quotePrice = Number(q.unit_price)
           it.minPrice = Number(q.min_price ?? q.unit_price)
+          const qCost = parseCost(q.cost_price)
+          if (qCost !== undefined) {
+            it.quoteCostPrice = qCost
+            if (!it.manualCost) it.costPrice = qCost
+          }
           if (!it.manual) {
             it.price = it.quotePrice
           }
@@ -403,12 +464,15 @@ export const useCartStore = defineStore('cart', () => {
     setCustomer,
     setSource,
     refreshPrices,
+    ensureCostPrices,
     addFromQuote,
     setSkuQuantityFromQuote,
     setSkuQuantityFromCatalog,
     updateQuantity,
     updatePrice,
     resetPrice,
+    updateCostPrice,
+    resetCostPrice,
     removeItem,
     clearItems,
     clear,

@@ -29,12 +29,17 @@
               <view class="cs-low-line">
                 <text v-if="cart.isBelowMin(item)" class="cs-low-tag">低于最低价</text>
                 <text class="cs-min-price">最低 {{ formatMoney(item.minPrice) }}</text>
+                <text v-if="auth.isAdmin && item.costPrice !== undefined" class="cs-min-price">
+                  {{ item.manualCost ? '[手改成本] ' : '' }}成本 {{ formatMoney(item.costPrice) }}
+                </text>
               </view>
             </view>
 
             <view class="cs-right">
               <view v-if="canOverride" class="cs-right-top">
-                <view class="cs-edit-price" @tap.stop="openPriceModal(item)">改价</view>
+                <view class="cs-edit-price" @tap.stop="openPriceModal(item)">
+                  {{ auth.isAdmin ? '改价/成本' : '改价' }}
+                </view>
               </view>
               <qty-stepper
                 :model-value="item.quantity"
@@ -79,6 +84,9 @@
     :price="priceModal.price"
     :quote-price="priceModal.quotePrice"
     :min-price="priceModal.minPrice"
+    :show-cost="auth.isAdmin"
+    :cost-price="priceModal.costPrice"
+    :quote-cost-price="priceModal.quoteCostPrice"
     :title="priceModal.title"
     :unit="priceModal.unit"
     @confirm="onConfirmPriceModal"
@@ -120,6 +128,8 @@ const priceModal = reactive({
   price: 0,
   quotePrice: 0,
   minPrice: 0,
+  costPrice: null as number | null,
+  quoteCostPrice: null as number | null,
   title: '',
   unit: '',
 })
@@ -146,21 +156,32 @@ function onConfirmQtyModal(val: number) {
   if (editingItem.value) onSetQty(editingItem.value, val)
 }
 
-function openPriceModal(item: CartItem) {
+async function openPriceModal(item: CartItem) {
   priceEditingItem.value = item
+  if (auth.isAdmin && item.quoteCostPrice === undefined) {
+    await cart.ensureCostPrices()
+  }
   priceModal.title = `${item.spuName} · ${item.spec}`
   priceModal.unit = item.unit
   priceModal.price = item.price
   priceModal.quotePrice = item.quotePrice
   priceModal.minPrice = item.minPrice
+  priceModal.costPrice = item.costPrice ?? null
+  priceModal.quoteCostPrice = item.quoteCostPrice ?? null
   priceModal.visible = true
 }
 
-function onConfirmPriceModal(val: number) {
+function onConfirmPriceModal(val: number, costPrice?: number | null) {
   const item = priceEditingItem.value
   if (!item) return
-  cart.updatePrice(item, val)
-  if (item.minPrice > 0 && val < item.minPrice) {
+  const priceChanged = val !== item.price
+  if (priceChanged) {
+    cart.updatePrice(item, val)
+  }
+  if (auth.isAdmin && costPrice !== undefined && costPrice !== null) {
+    cart.updateCostPrice(item, costPrice)
+  }
+  if (priceChanged && item.minPrice > 0 && val < item.minPrice) {
     uni.showToast({
       title: auth.isAdmin ? '提示：已低于最低售价' : '低于最低售价，提交后需管理员审批',
       icon: 'none',
@@ -169,7 +190,10 @@ function onConfirmPriceModal(val: number) {
 }
 
 function onResetPriceModal() {
-  if (priceEditingItem.value) cart.resetPrice(priceEditingItem.value)
+  if (priceEditingItem.value) {
+    cart.resetPrice(priceEditingItem.value)
+    if (auth.isAdmin) cart.resetCostPrice(priceEditingItem.value)
+  }
 }
 
 function onHold() {

@@ -45,7 +45,9 @@
           <view class="item-info">
             <view class="item-head">
               <text class="item-name">{{ item.spuName }}</text>
-              <text v-if="canOverride" class="edit-price" @tap="openPriceEditor(item)">改价</text>
+              <text v-if="canOverride" class="edit-price" @tap="openPriceEditor(item)">
+                {{ auth.isAdmin ? '改价/成本' : '改价' }}
+              </text>
             </view>
             <view class="item-calc-row">
               <text v-if="item.manual" class="manual-tag">[手改]</text>
@@ -58,6 +60,9 @@
             <view class="item-sub-info">
               <text v-if="item.spec && item.spec !== item.unit" class="item-spec">{{ item.spec }}</text>
               <text class="item-min-price">最低售价 {{ formatMoney(item.minPrice) }}</text>
+              <text v-if="auth.isAdmin && item.costPrice !== undefined" class="item-cost-price">
+                <text v-if="item.manualCost" class="manual-cost-tag">[手改成本] </text>成本 {{ formatMoney(item.costPrice) }}
+              </text>
             </view>
             <text v-if="cart.isBelowMin(item)" class="below-min-tag">
               低于最低售价（最低 {{ formatMoney(item.minPrice) }}）
@@ -214,6 +219,9 @@
       :price="editing?.price ?? 0"
       :quote-price="editing?.quotePrice ?? 0"
       :min-price="editing?.minPrice ?? 0"
+      :show-cost="auth.isAdmin"
+      :cost-price="editing?.costPrice ?? null"
+      :quote-cost-price="editing?.quoteCostPrice ?? null"
       :title="editing ? `${editing.spuName} · ${editing.spec}` : ''"
       :unit="editing?.unit ?? ''"
       @confirm="savePrice"
@@ -314,12 +322,18 @@ function openPriceEditor(item: CartItem) {
   editing.value = item
 }
 
-function savePrice(price: number) {
+function savePrice(price: number, costPrice?: number | null) {
   if (!editing.value) return
-  const belowMin = price < editing.value.minPrice
-  cart.updatePrice(editing.value, price)
+  const item = editing.value
+  const priceChanged = price !== item.price
+  if (priceChanged) {
+    cart.updatePrice(item, price)
+  }
+  if (auth.isAdmin && costPrice !== undefined && costPrice !== null) {
+    cart.updateCostPrice(item, costPrice)
+  }
   editing.value = null
-  if (belowMin) {
+  if (priceChanged && price < item.minPrice) {
     uni.showToast({
       title: auth.isAdmin ? '提示：已低于最低售价' : '低于最低售价，提交后需管理员审批',
       icon: 'none',
@@ -330,6 +344,7 @@ function savePrice(price: number) {
 function resetPrice() {
   if (!editing.value) return
   cart.resetPrice(editing.value)
+  if (auth.isAdmin) cart.resetCostPrice(editing.value)
   editing.value = null
 }
 
@@ -353,6 +368,9 @@ async function load() {
   freightMode.value = customer.value.default_freight_mode
   if (customer.value.freight_line_id) {
     selectedFreightLineId.value = customer.value.freight_line_id
+  }
+  if (auth.isAdmin) {
+    void cart.ensureCostPrices()
   }
   freightApi
     .lines(true)
@@ -419,6 +437,9 @@ async function onSubmit() {
     const items: CreateOrderItem[] = cart.items.map((it) => {
       const line: CreateOrderItem = { sku_id: it.sku.id, quantity: it.quantity }
       if (it.manual) line.unit_price = it.price
+      if (auth.isAdmin && it.manualCost && it.costPrice !== undefined) {
+        line.cost_price = it.costPrice
+      }
       return line
     })
 
@@ -508,6 +529,8 @@ onLoad(load)
 .item-sub-info { display: flex; flex-wrap: wrap; gap: 16rpx; margin-top: 6rpx; }
 .item-spec { font-size: 22rpx; color: #9ca3af; }
 .item-min-price { font-size: 22rpx; color: #9ca3af; font-variant-numeric: tabular-nums; }
+.item-cost-price { font-size: 22rpx; color: #4b5563; font-variant-numeric: tabular-nums; }
+.manual-cost-tag { color: #d97706; font-weight: 600; }
 .below-min-tag { display: block; margin-top: 4rpx; font-size: 20rpx; color: #dc2626; font-weight: 500; }
 .edit-price { flex: none; font-size: 22rpx; color: $uni-color-primary; background: rgba(37, 99, 235, 0.08); padding: 4rpx 16rpx; border-radius: 8rpx; }
 .total-row { display: flex; justify-content: space-between; align-items: baseline; padding-top: 16rpx; border-top: 2rpx solid #f3f4f6; margin-top: 16rpx; }

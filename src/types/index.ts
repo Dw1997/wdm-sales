@@ -143,6 +143,8 @@ export interface QuoteItem {
   below_min?: boolean | null
   quantity?: Money | null
   amount?: Money | null
+  /** 仅管理员返回：SKU 参考成本价（若 Redis 有录单快照沿用值则优先返回该值）。 */
+  cost_price?: Money | null
   is_enabled: boolean
   stock_on_hand?: Money | null
   stock_available?: Money | null

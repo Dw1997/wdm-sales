@@ -306,6 +306,7 @@ export interface CreateOrderItem {
   sku_id: number
   quantity: number
   unit_price?: number
+  cost_price?: number
   save_as_customer_price?: boolean
 }
 
