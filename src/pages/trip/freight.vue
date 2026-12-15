@@ -76,8 +76,8 @@
           <view class="dhead">
             <view class="dhd">
               <text class="dline">{{ detail?.line_name }} · {{ detail?.plate_no || '未登记车牌' }}</text>
-              <text class="pill" :class="detail?.status === 'open' ? 'open' : 'done'">
-                {{ detail ? statusLabel(detail.status) : '' }}
+              <text class="pill" :class="detail?.status !== 'open' || allDelivered ? 'done' : 'open'">
+                {{ detail?.status !== 'open' || allDelivered ? '已交车' : detail ? statusLabel(detail.status) : '' }}
               </text>
             </view>
             <view class="drows">
@@ -87,7 +87,7 @@
             </view>
           </view>
 
-          <view v-if="detail?.status === 'open'" class="split">
+          <view v-if="detail?.status === 'open' && hasSelectable" class="split">
             <view class="split-row">
               <text class="split-t">整车运费</text>
               <input v-model="totalFreight" class="split-input" type="digit" placeholder="填这一车总运费" />
@@ -110,8 +110,8 @@
               :class="{ sel: isSelected(o), locked: !selectable(o) }"
               @tap="toggle(o)"
             >
-              <view class="cbx" :class="{ on: isSelected(o) }">
-                <text v-if="isSelected(o)" class="tick">✓</text>
+              <view class="cbx" :class="{ on: isSelected(o), done: o.status === 'delivered' }">
+                <text v-if="isSelected(o) || o.status === 'delivered'" class="tick">✓</text>
               </view>
               <view class="ftx">
                 <text class="fcname">{{ o.customer_name }}</text>
@@ -148,20 +148,26 @@
             </view>
           </view>
 
-          <view class="dtail">销售只能勾自己客户的订单；勾不上的行后端会返 403</view>
+          <view v-if="hasSelectable" class="dtail">销售只能勾自己客户的订单；勾不上的行后端会返 403</view>
         </view>
       </scroll-view>
 
       <view class="footer">
         <view class="foot-info">
-          <text class="fi-t">已选 {{ selectedIds.length }} 单 · 货款 {{ formatMoney(selectedGoods) }}</text>
-          <text class="fi-s">运费 {{ formatMoney(selectedFee) }}{{ missingFee ? ` · ${missingFee} 单运费未填` : '' }}</text>
+          <template v-if="hasSelectable">
+            <text class="fi-t">已选 {{ selectedIds.length }} 单 · 货款 {{ formatMoney(selectedGoods) }}</text>
+            <text class="fi-s">运费 {{ formatMoney(selectedFee) }}{{ missingFee ? ` · ${missingFee} 单运费未填` : '' }}</text>
+          </template>
+          <template v-else>
+            <text class="fi-t">{{ allDelivered ? `共 ${orders.length} 单 · 已全部交车` : `共 ${orders.length} 单 · 无可交车订单` }}</text>
+            <text class="fi-s">{{ detail?.order_amount ? `货款合计 ${formatMoney(detail.order_amount)}` : '' }}</text>
+          </template>
         </view>
         <view
           class="hand-btn"
-          :class="{ off: !selectedIds.length || detail?.status !== 'open' || handing }"
+          :class="{ off: !hasSelectable || !selectedIds.length || detail?.status !== 'open' || handing }"
           @tap="handOver"
-        >{{ detail?.status === 'open' ? '确认交车' : '已交车' }}</view>
+        >{{ hasSelectable ? '确认交车' : allDelivered || detail?.status !== 'open' ? '已交车' : '无可交订单' }}</view>
       </view>
     </template>
   </view>
@@ -221,6 +227,9 @@ const btail = computed(() => {
 })
 
 const orders = computed<FreightShipmentOrder[]>(() => detail.value?.orders || [])
+
+const hasSelectable = computed(() => orders.value.some((o) => selectable(o)))
+const allDelivered = computed(() => orders.value.length > 0 && orders.value.every((o) => o.status === 'delivered'))
 
 /** 按乡镇分组，站内按 stop_seq 排；没有 stop_seq 的排后面。 */
 const townGroups = computed(() => {
@@ -518,6 +527,8 @@ async function handOver() {
   display: flex; align-items: center; justify-content: center; margin-top: 4rpx;
 }
 .cbx.on { background: $uni-color-primary; border-color: $uni-color-primary; }
+.cbx.done { background: #e6f7ee; border-color: #b7e4cc; }
+.cbx.done .tick { color: #1f8459; }
 .tick { color: #fff; font-size: 22rpx; font-weight: 700; }
 .ftx { flex: 1; min-width: 0; }
 .fcname { display: block; font-size: 27rpx; font-weight: 600; color: #1c2534; }
