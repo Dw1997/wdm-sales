@@ -36,6 +36,7 @@ import type {
   OrderApproval,
   OrderApprovalItem,
   OrderResult,
+  OrderUrlLink,
   Page,
   PageQuery,
   PaymentRecordItem,
@@ -416,6 +417,12 @@ export const orderApi = {
     request<OrderResult>({ url: `/orders/${id}/approve`, method: 'POST', data: { comment } }),
   reject: (id: number, reason: string) =>
     request<OrderResult>({ url: `/orders/${id}/reject`, method: 'POST', data: { reason } }),
+  urlLink: (id: number) =>
+    request<OrderUrlLink>({
+      url: `/orders/${id}/url-link`,
+      method: 'POST',
+      showLoading: false,
+    }),
 }
 
 /** 跨订单待审批列表（orders.md §5、D29）：额度 / 欠款 / 等待时长都由后端给。 */
@@ -844,7 +851,7 @@ export const deliveryOrderApi = {
 
 // ---------- 消息 ----------
 export const messageApi = {
-  list: (q: PageQuery = {}) =>
+  list: (q: PageQuery & { unread_only?: boolean } = {}) =>
     request<Message[]>({ url: '/messages', params: q, showLoading: false }),
   unreadCount: () =>
     request<{ count: number }>({ url: '/messages/unread-count', showLoading: false }),

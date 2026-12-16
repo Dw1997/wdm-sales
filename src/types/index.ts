@@ -422,6 +422,14 @@ export interface OrderResult {
   warnings: Warn[]
 }
 
+export interface OrderUrlLink {
+  order_id: number
+  order_no: string
+  url_link: string
+  expire_days: number
+  unavailable_reason?: string | null
+}
+
 // ---------- 供应商 ----------
 export type VendorType = 'market' | 'origin' | 'manufacturer'
 

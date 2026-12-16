@@ -43,17 +43,17 @@
           <!-- #ifdef H5 -->
           <view class="sn-btn sn-btn-primary" :class="{ 'is-disabled': !imageBlob }" @tap="copyImage">复制图片</view>
           <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !previewUrl }" @tap="downloadImage">下载销售单</view>
-          <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !order }" @tap="copyText">复制文字</view>
+          <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !order || copyingLink }" @tap="copyOrderLink">{{ copyingLink ? '生成中…' : '复制链接' }}</view>
           <!-- #endif -->
           <!-- #ifdef APP-PLUS -->
           <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !previewUrl }" @tap="shareToWechat">转发到微信</view>
           <view class="sn-btn sn-btn-primary" :class="{ 'is-disabled': !previewUrl }" @tap="saveToAlbumApp">保存到相册</view>
-          <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !order }" @tap="copyText">复制文字</view>
+          <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !order || copyingLink }" @tap="copyOrderLink">{{ copyingLink ? '生成中…' : '复制链接' }}</view>
           <!-- #endif -->
           <!-- #ifdef MP-WEIXIN -->
           <view class="sn-btn sn-btn-primary" :class="{ 'is-disabled': !previewUrl }" @tap="shareToFriend">转发给好友</view>
           <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !previewUrl }" @tap="saveToAlbumMp">保存到相册</view>
-          <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !order }" @tap="copyText">复制文字</view>
+          <view class="sn-btn sn-btn-ghost" :class="{ 'is-disabled': !order || copyingLink }" @tap="copyOrderLink">{{ copyingLink ? '生成中…' : '复制链接' }}</view>
           <!-- #endif -->
         </view>
       </view>
@@ -73,9 +73,10 @@ export default {
 
 <script setup lang="ts">
 import { computed, getCurrentInstance, nextTick, ref, watch } from 'vue'
+import { orderApi } from '@/api'
 import type { Order } from '@/types'
-import { computeSalesNoteLayout, formatSalesNoteText, renderSalesNoteToContext } from '@/utils/salesNoteRender'
-import { getCachedShopInfo, loadSalesNoteTemplate } from '@/utils/salesNoteLoader'
+import { computeSalesNoteLayout, renderSalesNoteToContext } from '@/utils/salesNoteRender'
+import { loadSalesNoteTemplate } from '@/utils/salesNoteLoader'
 import type { ImageElement, SalesNoteTemplate } from '@/utils/salesNoteTemplate'
 // #ifdef H5
 import { copyImageBlobH5, downloadDataUrlH5, renderSalesNoteH5 } from '@/utils/salesNoteRender'
@@ -100,6 +101,7 @@ const previewUrl = ref('')
 const errorText = ref('')
 const imageBlob = ref<Blob | null>(null)
 const renderPayload = ref('')
+const copyingLink = ref(false)
 
 const orderNo = computed(() => props.order?.order_no || '')
 
@@ -116,6 +118,7 @@ platformTip = '点击转发给好友，或长按图片发送给客户'
 
 let renderSeq = 0
 let appResolve: ((ok: boolean) => void) | null = null
+let savedAppRelPath = ''
 let savedAppPath = ''
 
 function resetState() {
@@ -123,6 +126,8 @@ function resetState() {
   previewUrl.value = ''
   errorText.value = ''
   imageBlob.value = null
+  copyingLink.value = false
+  savedAppRelPath = ''
   savedAppPath = ''
 }
 
@@ -180,13 +185,27 @@ function previewImage() {
   uni.previewImage({ urls: [previewUrl.value] })
 }
 
-function copyText() {
-  const order = props.order
-  if (!order) return
-  uni.setClipboardData({
-    data: formatSalesNoteText(order, getCachedShopInfo()),
-    success: () => uni.showToast({ title: '已复制，可粘贴到微信发送', icon: 'none' }),
-  })
+async function copyOrderLink() {
+  // 无订单或正在生成时直接忽略，避免重复请求
+  if (!props.order?.id || copyingLink.value) return
+  copyingLink.value = true
+  try {
+    const res = await orderApi.urlLink(props.order.id)
+    if (res?.url_link) {
+      // H5 与小程序默认复制后自带提示，这里关闭后统一在 success 中提示
+      uni.setClipboardData({
+        data: res.url_link,
+        showToast: false,
+        success: () => uni.showToast({ title: '已复制订单链接，可发给客户打开小程序', icon: 'none' }),
+      })
+    } else {
+      uni.showToast({ title: res?.unavailable_reason || '暂无法生成订单链接', icon: 'none' })
+    }
+  } catch {
+    /* 请求层已统一提示错误，此处静默 */
+  } finally {
+    copyingLink.value = false
+  }
 }
 
 // ---------- H5 ----------
@@ -234,11 +253,18 @@ function onAppRenderDone(payload: string | { dataUrl?: string; error?: string })
 
 defineExpose({ onAppRenderDone })
 
-function ensureAppImageFile(): Promise<string> {
-  if (savedAppPath) return Promise.resolve(savedAppPath)
+interface AppImageFile {
+  relPath: string
+  filePath: string
+}
+
+function ensureAppImageFile(): Promise<AppImageFile | null> {
+  if (savedAppRelPath && savedAppPath) {
+    return Promise.resolve({ relPath: savedAppRelPath, filePath: savedAppPath })
+  }
   const dataUrl = previewUrl.value
   const plus = (globalThis as any).plus
-  if (!plus || !dataUrl) return Promise.resolve('')
+  if (!plus || !dataUrl) return Promise.resolve(null)
   const base64 = dataUrl.replace(/^data:image\/[a-z+]+;base64,/, '')
   const name = `sales-note-${orderNo.value || Date.now()}`
   const relPath = `_doc/${name}.png`
@@ -252,16 +278,17 @@ function ensureAppImageFile(): Promise<string> {
           { overwrite: true },
           () => {
             bitmap.clear()
+            savedAppRelPath = relPath
             savedAppPath = plus.io.convertLocalFileSystemURL(relPath)
-            resolve(savedAppPath)
+            resolve({ relPath: savedAppRelPath, filePath: savedAppPath })
           },
           () => {
             bitmap.clear()
-            resolve('')
+            resolve(null)
           },
         )
       },
-      () => resolve(''),
+      () => resolve(null),
     )
   })
 }
@@ -269,13 +296,13 @@ function ensureAppImageFile(): Promise<string> {
 function saveToAlbumApp() {
   void (async () => {
     if (!previewUrl.value) return
-    const filePath = await ensureAppImageFile()
-    if (!filePath) {
+    const file = await ensureAppImageFile()
+    if (!file) {
       uni.showToast({ title: '图片未就绪，请稍后重试', icon: 'none' })
       return
     }
     uni.saveImageToPhotosAlbum({
-      filePath,
+      filePath: file.filePath,
       success: () => uni.showToast({ title: '已保存到相册', icon: 'success' }),
       fail: () => uni.showToast({ title: '请允许相册权限后重试', icon: 'none' }),
     })
@@ -285,8 +312,8 @@ function saveToAlbumApp() {
 function shareToWechat() {
   void (async () => {
     if (!previewUrl.value) return
-    const filePath = await ensureAppImageFile()
-    if (!filePath) {
+    const file = await ensureAppImageFile()
+    if (!file) {
       uni.showToast({ title: '图片未就绪，请稍后重试', icon: 'none' })
       return
     }
@@ -295,11 +322,17 @@ function shareToWechat() {
       saveToAlbumApp()
       return
     }
-    plus.share.sendWithSystem({ type: 'image', pictures: [filePath] }, () => {}, () => {
+    // 使用 _doc 相对路径，由 HTML5+ 内部通过 FileProvider 安全共享给微信
+    plus.share.sendWithSystem({ type: 'image', pictures: [file.relPath] }, () => {}, (err: any) => {
+      const message = String(err?.message || '')
+      if (err?.code === -2 || /cancel|取消/i.test(message)) {
+        uni.showToast({ title: '已取消转发', icon: 'none' })
+        return
+      }
       uni.saveImageToPhotosAlbum({
-        filePath,
+        filePath: file.filePath,
         success: () => uni.showToast({ title: '已保存到相册，可在微信中发送', icon: 'none' }),
-        fail: () => uni.showToast({ title: '转发已取消', icon: 'none' }),
+        fail: () => uni.showToast({ title: '保存失败，请检查相册权限', icon: 'none' }),
       })
     })
   })()

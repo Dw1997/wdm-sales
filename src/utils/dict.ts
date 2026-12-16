@@ -83,6 +83,16 @@ export const NOTIFICATION_TYPE: Record<string, { label: string; icon: string; co
   stock: { label: '库存', icon: '📦', color: '#16a34a' },
   credit: { label: '账期', icon: '💳', color: '#7c3aed' },
   system: { label: '系统', icon: '🔔', color: '#64748b' },
+  shop_order_created: { label: '客户下单', icon: '🧾', color: '#2563eb' },
+  order_pending_approval: { label: '订单审批', icon: '📝', color: '#ea580c' },
+  customer_pending_review: { label: '客户审核', icon: '👥', color: '#ea580c' },
+  credit_application: { label: '调额审批', icon: '💳', color: '#7c3aed' },
+  return_pending: { label: '退货确认', icon: 'rotateCcw', color: '#d97706' },
+  price_adjustment: { label: '改价审批', icon: '🏷️', color: '#d97706' },
+  price_adjustment_result: { label: '改价结果', icon: '🏷', color: '#16a34a' },
+  wx_pay_success: { label: '收款到账', icon: '💰', color: '#16a34a' },
+  wx_checkout_failed: { label: '支付异常', icon: 'ℹ️', color: '#dc2626' },
+  price_below_min: { label: '价格预警', icon: '💴', color: '#dc2626' },
 }
 
 // ---------- 出车 ----------

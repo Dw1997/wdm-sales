@@ -35,6 +35,7 @@ import { messageApi } from '@/api'
 import { NOTIFICATION_TYPE } from '@/utils/dict'
 import { relativeTime } from '@/utils/format'
 import { resolveIconName, svgIcon } from '@/utils/icons'
+import { navigateToMessage } from '@/utils/messageNav'
 import type { Message } from '@/types'
 
 const MSG_BG_MAP: Record<string, string> = {
@@ -64,9 +65,7 @@ async function onTap(msg: Message) {
     await messageApi.markRead(msg.id)
     msg.read = true
   }
-  if (msg.link) {
-    uni.navigateTo({ url: msg.link })
-  }
+  navigateToMessage(msg)
 }
 
 async function onMarkAllRead() {

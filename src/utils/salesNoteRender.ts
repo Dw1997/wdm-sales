@@ -8,7 +8,6 @@ import {
   type ImageElement,
   type MetaElement,
   type SalesNoteColumnConfig,
-  type SalesNoteShopInfo,
   type SalesNoteTemplate,
   type SettlementElement,
   type TableElement,
@@ -653,94 +652,6 @@ export function renderSalesNoteToContext(
 
   ctx.restore()
   return { width: W, height: H }
-}
-
-// ---------- 纯文字版 ----------
-const dispWidth = (s: string) => {
-  let w = 0
-  for (const ch of s) w += ch.charCodeAt(0) > 0xff ? 2 : 1
-  return w
-}
-
-const padCell = (value: string, width: number, align: Align = 'left'): string => {
-  let text = String(value ?? '')
-  if (dispWidth(text) > width) {
-    let out = ''
-    let acc = 0
-    for (const ch of text) {
-      const cw = ch.charCodeAt(0) > 0xff ? 2 : 1
-      if (acc + cw > width - 1) break
-      out += ch
-      acc += cw
-    }
-    text = `${out}…`
-  }
-  const space = Math.max(0, width - dispWidth(text))
-  if (align === 'right') return ' '.repeat(space) + text
-  if (align === 'center') {
-    const left = Math.floor(space / 2)
-    return ' '.repeat(left) + text + ' '.repeat(space - left)
-  }
-  return text + ' '.repeat(space)
-}
-
-/** 生成整齐的纯文字版销售单：只含客户可见信息，不含成本 / 利润 / 供应商 / 提成。 */
-export function formatSalesNoteText(order: Order, shop?: SalesNoteShopInfo): string {
-  const c = computeOrderData(order)
-  const lines: string[] = []
-
-  const shopName = shop?.name?.trim() || '味都美副食'
-  lines.push(shopName.endsWith('销售单') ? shopName : `${shopName}销售单`)
-  if (shop?.address?.trim()) lines.push(`地址：${shop.address.trim()}`)
-  if (shop?.phone?.trim()) lines.push(`电话：${shop.phone.trim()}`)
-  lines.push('')
-  lines.push(`单号：${order.order_no}`)
-  lines.push(`客户：${order.customer_name || '—'}${order.customer_phone ? `　电话：${order.customer_phone}` : ''}`)
-  lines.push(`时间：${order.created_at ? formatDate(order.created_at) : '—'}`)
-  if (order.delivered_at) lines.push(`送达时间：${formatDate(order.delivered_at)}`)
-  lines.push('')
-
-  const W = { idx: 4, name: 20, spec: 12, unit: 6, qty: 8, price: 10, amount: 10 }
-  const divider = '-'.repeat(W.idx + W.name + W.spec + W.unit + W.qty + W.price + W.amount + 6)
-  lines.push(
-    [
-      padCell('序号', W.idx, 'center'),
-      padCell('商品', W.name),
-      padCell('规格', W.spec, 'center'),
-      padCell('单位', W.unit, 'center'),
-      padCell('数量', W.qty, 'right'),
-      padCell('单价', W.price, 'right'),
-      padCell('金额', W.amount, 'right'),
-    ].join(' '),
-  )
-  lines.push(divider)
-  order.items.forEach((item, idx) => {
-    lines.push(
-      [
-        padCell(String(idx + 1), W.idx, 'center'),
-        padCell(item.spu_name || '—', W.name),
-        padCell(item.sku_spec || '—', W.spec, 'center'),
-        padCell(item.unit || '—', W.unit, 'center'),
-        padCell(qtyText(item), W.qty, 'right'),
-        padCell(formatQty(item.unit_price), W.price, 'right'),
-        padCell(fmt2(item.amount), W.amount, 'right'),
-      ].join(' '),
-    )
-  })
-  lines.push(divider)
-
-  if (c.freightLabel) lines.push(c.freightLabel)
-  if (c.coupon > 0) lines.push(`优惠券抵扣：-¥${fmt2(c.coupon)}`)
-  if (c.discount > 0) lines.push(`抹零：-¥${fmt2(c.discount)}`)
-  if (c.returned > 0) lines.push(`退货冲抵：-¥${fmt2(c.returned)}`)
-  lines.push(`应收合计：¥${fmt2(c.payableTotal)}（${rmbUpper(c.payableTotal)}）`)
-  lines.push(`已收金额：¥${fmt2(order.paid_amount)}`)
-  lines.push(`未付金额：${Number(order.unpaid_amount || 0) > 0 ? `¥${fmt2(order.unpaid_amount)}` : '已付清'}`)
-  if (order.remark?.trim()) lines.push(`备注：${order.remark.trim()}`)
-  lines.push('')
-  lines.push('客户签收：________________　　支付方式：扫码________　现金________　转账________')
-
-  return lines.join('\n')
 }
 
 // ---------- H5 导出 ----------

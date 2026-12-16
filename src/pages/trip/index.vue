@@ -639,28 +639,27 @@ async function cancelTrip(t: RouteTrip) {
 /* 顶部四板块分段栏 */
 .seg-wrap {
   flex: none;
-  background: #fff;
-  padding: calc(var(--status-bar-height, 0px) + 12rpx) 16rpx 14rpx;
-  border-bottom: 1rpx solid #eef1f5;
+  background: linear-gradient(160deg, #1d4ed8 0%, #2563eb 52%, #3b82f6 100%);
+  padding: calc(var(--status-bar-height, 0px) + 14rpx) 16rpx 16rpx;
 }
 .seg-bar {
   display: flex; align-items: center; gap: 8rpx;
-  background: #f2f5fa; border-radius: 16rpx; padding: 6rpx;
+  background: rgba(255, 255, 255, 0.16); border-radius: 16rpx; padding: 6rpx;
 }
 .seg-item {
   flex: 1; min-width: 0; height: 64rpx; border-radius: 12rpx;
   display: flex; align-items: center; justify-content: center; gap: 6rpx;
-  color: #64738a; font-size: 24rpx; font-weight: 500;
+  color: rgba(255, 255, 255, 0.88); font-size: 24rpx; font-weight: 500;
 }
 .seg-item.on {
   background: #fff; color: $uni-color-primary; font-weight: 600;
-  box-shadow: 0 2rpx 8rpx rgba(22, 35, 58, 0.08);
+  box-shadow: 0 4rpx 12rpx rgba(15, 23, 42, 0.12);
 }
 .seg-txt { white-space: nowrap; }
 .seg-badge {
   min-width: 30rpx; height: 30rpx; line-height: 30rpx; padding: 0 8rpx;
   border-radius: 999rpx; text-align: center; font-size: 18rpx; font-weight: 600;
-  background: #e2e8f0; color: #475569; box-sizing: border-box;
+  background: rgba(255, 255, 255, 0.22); color: #fff; box-sizing: border-box;
 }
 .seg-item.on .seg-badge { background: #eef4ff; color: $uni-color-primary; }
 
